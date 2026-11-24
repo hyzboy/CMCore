@@ -3,6 +3,7 @@
 #include<vector>
 #include<algorithm>
 #include<utility>
+#include<type_traits>
 #include<hgl/type/MemoryUtil.h>
 
 namespace hgl
@@ -94,6 +95,27 @@ namespace hgl
         T* Create(ARGS&&...args)
         {
             T* obj = new T(std::forward<ARGS>(args)...);
+
+            try
+            {
+                items.push_back(obj);
+            }
+            catch(...)
+            {
+                delete obj;
+                throw;
+            }
+
+            return obj;
+        }
+
+        template<typename D, typename ...ARGS>
+        D* CreateDerived(ARGS&&...args)
+        {
+            static_assert(std::is_base_of_v<T, D>,
+                          "ManagedArray::CreateDerived type must derive from its element type");
+
+            D* obj = new D(std::forward<ARGS>(args)...);
 
             try
             {
