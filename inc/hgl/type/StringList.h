@@ -326,10 +326,11 @@ namespace hgl
         int Delete(const StringClass &str)
         {
             int result = 0;
+            const StringClass str_copy(str);
 
             for (int i = Items.GetCount() - 1; i >= 0; --i)
             {
-                if (Items[i] && Items[i]->Comp(str) == 0)
+                if (Items[i] && Items[i]->Comp(str_copy) == 0)
                 {
                     Items.DeleteAt(i);
                     ++result;
