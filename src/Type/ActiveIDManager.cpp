@@ -46,9 +46,26 @@ namespace hgl
         if(!Create(id,count))return(0);
 
         // 新编号从 id_count 之后连续分配，绝不可能已在 active_list 中（不变式），
-        // 因此 insert 必然成功；返回值恒为 count（全有或全无）。
+        // 且按升序递增；用 end() 作为 hint 插入，避免每次从根节点 O(log N) 重新查找。
+        auto hint = active_list.end();
         for(int i = 0; i < count; i++)
-            active_list.insert(id[i]);
+            hint = active_list.insert(hint, id[i]);
+
+        return count;
+    }
+
+    int ActiveIDManager::CreateActive(const int count)
+    {
+        if(count<=0)return(0);
+
+        if(!CanCreate(count))return(0);
+
+        const int start = id_count;
+        id_count += count;
+
+        auto hint = active_list.end();
+        for(int i = 0; i < count; i++)
+            hint = active_list.insert(hint, start + i);
 
         return count;
     }

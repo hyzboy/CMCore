@@ -98,6 +98,7 @@ namespace hgl
         // 语义为“全有或全无”：不存在部分成功——容量不足时一个 ID 都不创建。
 
         int CreateActive(int *id,const int count=1);              ///<创建若干ID并置于Active；不从Idle复用；容量不足返回0
+        int CreateActive(const int count=1);                      ///<同上（忽略输出）；容量不足返回0
         int CreateIdle  (int *idp=nullptr,const int count=1);     ///<创建若干ID并置于Idle（分配全新编号，不与已有编号重复）；容量不足返回0
         int CreateIdle  (const int count=1);                      ///<同上（忽略输出）；容量不足返回0
 
