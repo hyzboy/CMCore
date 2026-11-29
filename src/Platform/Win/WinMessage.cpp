@@ -173,32 +173,37 @@ namespace hgl
             KeyConvert[VK_OEM_7     ]=KeyboardButton::Apostrophe;
         }
 
-        KeyboardButton ConvertOSKey(uint key)
+        KeyboardButton ConvertOSKey(uint key, uint32 lParam = 0)
         {
             if(key>=256)return(KeyboardButton::NONE);
-            if(KeyConvert[key]==KeyboardButton::NONE)return(KeyboardButton::NONE);
 
             if(key==VK_SHIFT)
             {
-                if((GetAsyncKeyState(VK_LSHIFT)>>15)&1)
-                    return KeyboardButton::LeftShift;
-                else
+                UINT scancode = (lParam & 0x00FF0000) >> 16;
+                UINT vk = MapVirtualKeyW(scancode, MAPVK_VSC_TO_VK_EX);
+                if(vk == VK_RSHIFT)
                     return KeyboardButton::RightShift;
+                if(vk == VK_LSHIFT)
+                    return KeyboardButton::LeftShift;
+                if((GetAsyncKeyState(VK_RSHIFT)>>15)&1)
+                    return KeyboardButton::RightShift;
+                return KeyboardButton::LeftShift;
             }
             else
             if(key==VK_CONTROL)
             {
-                if((GetAsyncKeyState(VK_LCONTROL)>>15)&1)
-                    return KeyboardButton::LeftCtrl;
-                else
+                if(lParam & (1 << 24))
                     return KeyboardButton::RightCtrl;
+                else
+                    return KeyboardButton::LeftCtrl;
             }
+            else
             if(key==VK_MENU)
             {
-                if((GetAsyncKeyState(VK_LMENU)>>15)&1)
-                    return KeyboardButton::LeftAlt;
-                else
+                if(lParam & (1 << 24))
                     return KeyboardButton::RightAlt;
+                else
+                    return KeyboardButton::LeftAlt;
             }
 
     #ifdef _DEBUG
@@ -206,7 +211,7 @@ namespace hgl
             {
                 wchar_t name[64];
 
-                ::GetKeyNameTextW(key,name,64);
+                ::GetKeyNameTextW(lParam ? lParam : (key << 16),name,64);
 
                 GLogVerbose( WideString(L"Unknow Key: " )+WideString::numberOf(key)
                             +WideString(L" ,name: "     )+WideString(name));
@@ -798,14 +803,14 @@ namespace hgl
 
             static KeyboardEventData keyboard_event_data;
 
-        #define WMEF1(name) void name(EventDispatcher *ie,uint32 wParam,uint32)
+        #define WMEF1(name) void name(EventDispatcher *ie,uint32 wParam,uint32 lParam)
             WMEF1(WMProcKeyDown)
             {
                 event_header.type   =InputEventSource::Keyboard;
                 event_header.index  =0;
                 event_header.id     =(uint16)KeyboardEventID::Pressed;
 
-                keyboard_event_data.key=(uint32)ConvertOSKey(wParam);
+                keyboard_event_data.key=(uint32)ConvertOSKey(wParam,lParam);
 
                 ie->OnEvent(event_header,keyboard_event_data.data);
             }
@@ -816,7 +821,7 @@ namespace hgl
                 event_header.index  =0;
                 event_header.id     =(uint16)KeyboardEventID::Released;
 
-                keyboard_event_data.key=(uint32)ConvertOSKey(wParam);
+                keyboard_event_data.key=(uint32)ConvertOSKey(wParam,lParam);
 
                 ie->OnEvent(event_header,keyboard_event_data.data);
             }
@@ -914,6 +919,13 @@ namespace hgl
                 {
                     EventDispatcher *ie = IsWindowSystemMessage(uMsg) ? static_cast<EventDispatcher *>(win) : win->GetEventDispatcher();
                     WMProc[uMsg](ie,wParam,lParam);
+                }
+
+                // 避免 Alt 快捷键触发 DefWindowProc 导致系统蜂鸣并进入 SC_KEYMENU 模态循环（保留 Alt+F4 退出程序）
+                if(uMsg==WM_SYSKEYDOWN || uMsg==WM_SYSKEYUP || uMsg==WM_SYSCHAR)
+                {
+                    if(wParam!=VK_F4)
+                        return 0;
                 }
             }
 
