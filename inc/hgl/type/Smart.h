@@ -361,11 +361,18 @@ namespace hgl
         /**
          * @brief CN: 将自身设为对另一个对象的弱引用（增加弱引用计数）。
          *        EN: Become a weak reference to another object (increase weak count).
+         * @note  本函数只由弱引用持有者的赋值路径调用，因此离开旧目标时必须释放
+         *        **弱**引用：用强引用的 `unref()` 会在旧目标仍被强持有时把它提前析构，
+         *        并且旧控制块的弱计数永不回落（后续强释放会把计数减成负值，或在
+         *        存在其它强引用时过早 delete 控制块）。
+         *        EN: Only weak holders take this path, so the old target must be
+         *        released as a weak reference; the strong `unref()` here would destroy
+         *        a still-strongly-owned object and leak the old block's weak count.
          */
         void inc_ref_weak(const SelfClass &sc)
         {
             if(sd==sc.sd)return;
-            unref();
+            unref_weak();
             sd=sc.sd;
             if(sd)
                 sd->inc_ref_weak();
