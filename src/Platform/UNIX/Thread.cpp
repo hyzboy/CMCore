@@ -5,16 +5,26 @@
 #include<hgl/time/Time.h>
 #include<signal.h>
 #include<errno.h>
+#include<string.h>
 #include<hgl/type/StrChar.h>
 
 namespace hgl
 {
     extern THREAD_FUNC ThreadFunc(Thread *tc);
 
-    /// 当前线程的进程内标识：pthread_t 的位模式在该进程内唯一且稳定。
+    /// 当前线程的进程内标识：按 pthread_t 的位模式取值，避免对具体类型做指针/整数假定。
+    /// glibc 的 pthread_t 是整数类型，对整数用 reinterpret_cast 是非法转换；macOS 等
+    /// 平台是指针。位拷贝对两者都成立，且同一线程取值稳定相等。
     uint64 CurrentThreadID() noexcept
     {
-        return static_cast<uint64>(reinterpret_cast<uintptr_t>(pthread_self()));
+        const pthread_t self = pthread_self();
+
+        static_assert(sizeof(pthread_t) <= sizeof(uint64),
+                      "pthread_t 超出 64 位，线程标识会截断");
+
+        uint64 id = 0;
+        memcpy(&id, &self, sizeof(self));
+        return id;
     }
 
     /**
