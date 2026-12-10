@@ -14,7 +14,17 @@ namespace hgl   //时间
     PreciseTime GetTimeSec();                                                                       ///<取得当前系统时间(单位：秒 second, 高精度浮点)
     PreciseTime GetLocalTimeSec();                                                                  ///<取得当前本地时间(单位：秒 second, 已应用时区偏移)
 
+    // Monotonic Clock (steady, unaffected by system time changes) - 单调时钟
+    //
+    // 与 GetTimeSec()/GetUptimeSec() 的区别：单调时钟只来自平台的 steady clock
+    // （Windows QueryPerformanceCounter / POSIX CLOCK_MONOTONIC），**不受**系统
+    // 时间被回拨或向前调整的影响，因此适合作为「有界等待」的预算来源。
+    uint64 GetMonotonicUs();                                                                        ///<单调时钟(单位：微秒 microsecond, 1/1000000秒)
+    PreciseTime GetMonotonicSec();                                                                  ///<单调时钟(单位：秒 second, 高精度浮点)
+
     // Program Uptime (since program start) - 程序运行时间(自程序启动起)
+    //
+    // 注意：以下三项**由单调时钟推导**，不随系统时间调整而跳变。
     uint64 GetUptimeMs();                                                                           ///<取得程序运行时间(单位：毫秒 millisecond, 1/1000秒)
     uint64 GetUptimeUs();                                                                           ///<取得程序运行时间(单位：微秒 microsecond, 1/1000000秒)
     PreciseTime GetUptimeSec();                                                                     ///<取得程序运行时间(单位：秒 second, 高精度浮点)

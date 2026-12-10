@@ -10,7 +10,7 @@ namespace hgl
 
     namespace
     {
-        uint64 program_start_time=0;        ///< 程序启动时的系统时间(单位：微秒 1/1000000秒)
+        uint64 program_start_time=0;        ///< 程序启动时的单调时钟(单位：微秒 1/1000000秒)
 
         long gmt_off=0;                     ///< 时区偏移值(单位：微秒 1/1000000秒) windows下为long
 
@@ -18,9 +18,9 @@ namespace hgl
         {
             TimeInit()
             {
-                program_start_time=GetTimeUs();     // 记录程序启动时间戳
+                program_start_time=GetMonotonicUs();    // 记录程序启动时的单调时间戳
 
-                gmt_off=GetGMTOff();                // 计算时区偏移
+                gmt_off=GetGMTOff();                    // 计算时区偏移
             }
         };//struct TimeInit
 
@@ -133,32 +133,55 @@ namespace hgl
     }
 
     /**
+    * 取得单调时钟
+    * @return 单调时钟(单位：微秒 microsecond, 1/1000000秒)
+    * @note 只来自 std::chrono::steady_clock，不受系统时间调整影响。可作为有界
+    *       等待的 deadline 基准；不得与 GetTimeUs() 混算差值。
+    */
+    uint64 GetMonotonicUs()
+    {
+        using namespace std::chrono;
+        return static_cast<uint64>(duration_cast<microseconds>(
+            steady_clock::now().time_since_epoch()).count());
+    }
+
+    /**
+    * 取得单调时钟(高精度)
+    * @return 单调时钟(单位：秒 second, 双精度浮点)
+    */
+    PreciseTime GetMonotonicSec()
+    {
+        return PreciseTime(GetMonotonicUs())/HGL_MICRO_SEC_PER_SEC;
+    }
+
+    /**
     * 取得程序运行时间
     * @return 程序运行时间(单位：毫秒 millisecond, 1/1000秒)
-    * @note 自程序启动(TimeInit构造)起的毫秒数
+    * @note 自程序启动(TimeInit构造)起的毫秒数，由单调时钟推导
     */
     uint64 GetUptimeMs()
     {
-        return (GetTimeUs()-program_start_time)/1000ULL;    // 微秒差转毫秒 (1/1000000 -> 1/1000)
+        return GetUptimeUs()/1000ULL;                       // 微秒转毫秒 (1/1000000 -> 1/1000)
     }
 
     /**
     * 取得程序运行时间
     * @return 程序运行时间(单位：微秒 microsecond, 1/1000000秒)
-    * @note 自程序启动(TimeInit构造)起的微秒数
+    * @note 自程序启动(TimeInit构造)起的微秒数，由单调时钟推导
     */
     uint64 GetUptimeUs()
     {
-        return GetTimeUs()-program_start_time;              // 微秒差值
+        // 单调时钟不会回拨；减去启动快照即可得到有界等待可用的 elapsed。
+        return GetMonotonicUs()-program_start_time;
     }
 
     /**
     * 取得程序运行时间(高精度)
     * @return 程序运行时间(单位：秒 second, 双精度浮点)
-    * @note 自程序启动(TimeInit构造)起的秒数，保留小数精度
+    * @note 自程序启动(TimeInit构造)起的秒数，保留小数精度；由单调时钟推导
     */
     PreciseTime GetUptimeSec()
     {
-        return PreciseTime(GetTimeUs()-program_start_time)/HGL_MICRO_SEC_PER_SEC;  // 微秒差转秒 (1/1000000 -> 1)
+        return PreciseTime(GetUptimeUs())/HGL_MICRO_SEC_PER_SEC;   // 微秒转秒 (1/1000000 -> 1)
     }
 }//namespace hgl
