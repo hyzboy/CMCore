@@ -1,8 +1,15 @@
 ﻿#include<hgl/thread/Thread.h>
+#include<hgl/thread/ThreadIdentity.h>
 
 namespace hgl
 {
     extern THREAD_FUNC ThreadFunc(Thread *tc);
+
+    /// 当前线程的进程内标识（Win32 线程 ID 在进程内唯一，线程结束后可被复用）。
+    uint64 CurrentThreadID() noexcept
+    {
+        return static_cast<uint64>(::GetCurrentThreadId());
+    }
 
     /**
     * (线程外部调用)执行当前线程，线程优先级为tplevel

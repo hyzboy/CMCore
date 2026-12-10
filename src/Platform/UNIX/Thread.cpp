@@ -1,4 +1,5 @@
 ﻿#include<hgl/thread/Thread.h>
+#include<hgl/thread/ThreadIdentity.h>
 #include<hgl/sync/CondVar.h>
 #include<hgl/log/LogInfo.h>
 #include<hgl/time/Time.h>
@@ -9,6 +10,12 @@
 namespace hgl
 {
     extern THREAD_FUNC ThreadFunc(Thread *tc);
+
+    /// 当前线程的进程内标识：pthread_t 的位模式在该进程内唯一且稳定。
+    uint64 CurrentThreadID() noexcept
+    {
+        return static_cast<uint64>(reinterpret_cast<uintptr_t>(pthread_self()));
+    }
 
     /**
     * (线程外部调用)执行当前线程
