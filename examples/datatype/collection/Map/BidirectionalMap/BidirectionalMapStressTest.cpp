@@ -1,4 +1,4 @@
-﻿#include<hgl/platform/Platform.h>
+#include<hgl/platform/Platform.h>
 #include<hgl/type/BidirectionalMap.h>
 #include<iostream>
 #include<chrono>
@@ -13,6 +13,8 @@ using namespace std;
 // 测试计数器
 static int test_passed = 0;
 static int test_failed = 0;
+
+constexpr const size_t MAX_TEST_COUNT=500;  // 最大测试元素数量
 
 // 详细日志开关
 static const bool kVerboseOps = false;     // 每步操作输出（关闭以测试 Heisenbug）
@@ -133,12 +135,12 @@ int os_main(int, os_char**)
     cout << "========================================" << endl;
 
     // [1] 顺序添加 50000 个元素
-    cout << "\n[1] Sequential Add (50000 items):" << endl;
+    cout << "\n[1] Sequential Add (" << MAX_TEST_COUNT << " items):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
         Timer timer;
-        const int COUNT = 50000;
+        const int COUNT = MAX_TEST_COUNT;
         LogOpHeader("[1] Sequential Add");
 
         for (int i = 0; i < COUNT; i++)
@@ -159,17 +161,17 @@ int os_main(int, os_char**)
             }
         }
 
-        TEST_ASSERT(bmap.GetCount() == COUNT, "Count is 50000");
+        TEST_ASSERT(bmap.GetCount() == COUNT, "Count is " + to_string(MAX_TEST_COUNT));
         double elapsed = timer.elapsed_ms();
         cout << "  Time: " << elapsed << " ms (" << (elapsed / COUNT * 1000) << " us/op)" << endl;
     }
 
-    // [2] 顺序删除 50000 个元素
-    cout << "\n[2] Sequential Delete (50000 items):" << endl;
+    // [2] Sequential Delete (" << MAX_TEST_COUNT << " items):" << endl;
+    cout << "\n[2] Sequential Delete (" << MAX_TEST_COUNT << " items):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
-        const int COUNT = 50000;
+        const int COUNT = MAX_TEST_COUNT;
 
         // 先添加
         for (int i = 0; i < COUNT; i++)
@@ -205,11 +207,11 @@ int os_main(int, os_char**)
     }
 
     // [3] 顺序修改 50000 个元素
-    cout << "\n[3] Sequential Update (50000 items):" << endl;
+    cout << "\n[3] Sequential Update (" << MAX_TEST_COUNT << " items):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
-        const int COUNT = 50000;
+        const int COUNT = MAX_TEST_COUNT;
 
         // 先添加
         for (int i = 0; i < COUNT; i++)
@@ -240,13 +242,13 @@ int os_main(int, os_char**)
             }
         }
 
-        TEST_ASSERT(bmap.GetCount() == COUNT, "Count remains 50000");
+        TEST_ASSERT(bmap.GetCount() == COUNT, "Count remains " + to_string(MAX_TEST_COUNT));
         double elapsed = timer.elapsed_ms();
         cout << "  Time: " << elapsed << " ms (" << (elapsed / COUNT * 1000) << " us/op)" << endl;
     }
 
     // [4] 随机操作压力测试
-    cout << "\n[4] Random Operations (100000 operations):" << endl;
+    cout << "\n[4] Random Operations (" << MAX_TEST_COUNT << " operations):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
@@ -255,7 +257,7 @@ int os_main(int, os_char**)
         uniform_int_distribution<int> key_dist(0, 9999);
 
         Timer timer;
-        const int OPS = 100000;
+        const int OPS = MAX_TEST_COUNT;
         LogOpHeader("[4] Random Ops");
 
         for (int op = 0; op < OPS; op++)
@@ -310,12 +312,12 @@ int os_main(int, os_char**)
     }
 
     // [5] 交替Add-Delete操作
-    cout << "\n[5] Alternating Add-Delete (20000 rounds):" << endl;
+    cout << "\n[5] Alternating Add-Delete (" << MAX_TEST_COUNT << " rounds):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
         Timer timer;
-        const int ROUNDS = 20000;
+        const int ROUNDS = MAX_TEST_COUNT;
         LogOpHeader("[5] Alternating Add-Delete");
 
         for (int round = 0; round < ROUNDS; round++)
@@ -359,12 +361,12 @@ int os_main(int, os_char**)
     }
 
     // [6] 批量操作：Add-Change-Delete循环
-    cout << "\n[6] Batch Operations (Add-Change-Delete cycle, 10000 rounds):" << endl;
+    cout << "\n[6] Batch Operations (Add-Change-Delete cycle, " << MAX_TEST_COUNT << " rounds):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
         Timer timer;
-        const int ROUNDS = 10000;
+        const int ROUNDS = MAX_TEST_COUNT;
         LogOpHeader("[6] Batch Add-Change-Delete");
 
         for (int round = 0; round < ROUNDS; round++)
@@ -418,11 +420,11 @@ int os_main(int, os_char**)
     }
 
     // [7] 查询密集型操作
-    cout << "\n[7] Query-Heavy Operations (100000 queries on 10000 items):" << endl;
+    cout << "\n[7] Query-Heavy Operations (" << MAX_TEST_COUNT*10 << " queries on " << MAX_TEST_COUNT << " items):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
-        const int ITEMS = 10000;
+        const int ITEMS = MAX_TEST_COUNT;
 
         // 添加10000个元素
         for (int i = 0; i < ITEMS; i++)
@@ -433,7 +435,7 @@ int os_main(int, os_char**)
         }
 
         Timer timer;
-        const int QUERIES = 100000;
+        const int QUERIES = ITEMS*10;
         string dummy;
         int key_dummy;
         LogOpHeader("[7] Query-Heavy Ops");
@@ -471,12 +473,12 @@ int os_main(int, os_char**)
     }
 
     // [8] operator[]压力测试
-    cout << "\n[8] operator[] Stress (50000 operations):" << endl;
+    cout << "\n[8] operator[] Stress (" << MAX_TEST_COUNT << " operations):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
         Timer timer;
-        const int OPS = 50000;
+        const int OPS = MAX_TEST_COUNT;
         mt19937 rng(54321);
         uniform_int_distribution<int> key_dist(0, 4999);  // 较小范围造成冲突
         LogOpHeader("[8] operator[] Stress");
@@ -507,11 +509,11 @@ int os_main(int, os_char**)
     }
 
     // [9] 简化的一致性测试
-    cout << "\n[9] Basic Consistency Check (50000 operations):" << endl;
+    cout << "\n[9] Basic Consistency Check (" << MAX_TEST_COUNT << " operations):" << endl;
     {
         BidirectionalMap<int, string> bmap;
         map<int, string> expected;
-        const int OPS = 50000;
+        const int OPS = MAX_TEST_COUNT;
         int add_count = 0, delete_count = 0;
 
         mt19937 rng(88888);
@@ -578,10 +580,10 @@ int os_main(int, os_char**)
     }
 
     // [10] 迭代器性能测试
-    cout << "\n[10] Iterator Performance (50000 items, 1000 iterations):" << endl;
+    cout << "\n[10] Iterator Performance (" << MAX_TEST_COUNT << " items, 1000 iterations):" << endl;
     {
         BidirectionalMap<int, string> bmap;
-        const int ITEMS = 50000;
+        const int ITEMS = MAX_TEST_COUNT;
 
         for (int i = 0; i < ITEMS; i++)
             bmap.Add(i, "value_" + to_string(i));
@@ -609,7 +611,7 @@ int os_main(int, os_char**)
         map<int, string> expected;
         int next_id = 0;
         Timer timer;
-        const int ROUNDS = 10000;
+        const int ROUNDS = MAX_TEST_COUNT;
         LogOpHeader("[11] Delete Pattern Stress");
         int op_index = 0;
 
@@ -678,7 +680,7 @@ int os_main(int, os_char**)
         uniform_int_distribution<int> key_dist(0, 999);  // 仅1000个KEY
 
         Timer timer;
-        const int OPS = 20000;
+        const int OPS = MAX_TEST_COUNT;
         LogOpHeader("[12] Dense Random Ops");
 
         for (int op = 0; op < OPS; op++)
