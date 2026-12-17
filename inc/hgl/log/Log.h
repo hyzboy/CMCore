@@ -11,6 +11,57 @@
 #include<cstdint>
 #include<format>
 
+#ifdef HGL_SUPPORT_CHAR8_T
+namespace std
+{
+    // HGL 的 u8char 在 C++20 char8_t 模式下是独立类型；std::format 只认 char/UTF-8 文本。
+    // 为日志格式化提供只读适配，避免业务调用点到处写 reinterpret_cast。
+    template<> struct formatter<hgl::u8char*,char> : formatter<const char*,char>
+    {
+        template<typename FormatContext>
+        auto format(hgl::u8char *value,FormatContext &ctx) const
+        {
+            return formatter<const char*,char>::format(reinterpret_cast<const char*>(value),ctx);
+        }
+    };
+
+    template<> struct formatter<const hgl::u8char*,char> : formatter<const char*,char>
+    {
+        template<typename FormatContext>
+        auto format(const hgl::u8char *value,FormatContext &ctx) const
+        {
+            return formatter<const char*,char>::format(reinterpret_cast<const char*>(value),ctx);
+        }
+    };
+}//namespace std
+#endif//HGL_SUPPORT_CHAR8_T
+
+#if HGL_OS == HGL_OS_Windows
+namespace std
+{
+    // Windows 下 HGL 的 os_char 是 wchar_t(UTF-16)；日志格式化统一转为 UTF-8 文本输出。
+    template<> struct formatter<const wchar_t*,char> : formatter<string_view,char>
+    {
+        template<typename FormatContext>
+        auto format(const wchar_t *value,FormatContext &ctx) const
+        {
+            const hgl::U8String u8=hgl::ToU8String(value?value:L"");
+            return formatter<string_view,char>::format(
+                string_view(reinterpret_cast<const char*>(u8.c_str()),static_cast<size_t>(u8.Length())),ctx);
+        }
+    };
+
+    template<> struct formatter<wchar_t*,char> : formatter<const wchar_t*,char>
+    {
+        template<typename FormatContext>
+        auto format(wchar_t *value,FormatContext &ctx) const
+        {
+            return formatter<const wchar_t*,char>::format(value,ctx);
+        }
+    };
+}//namespace std
+#endif//HGL_OS == HGL_OS_Windows
+
 namespace hgl::logger
 {
     /**
