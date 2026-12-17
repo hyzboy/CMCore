@@ -20,8 +20,6 @@ namespace hgl
         */
         class LogUnixConsole:public Logger
         {
-            char log_buf[LOG_BUF_SIZE];
-
 #ifdef LOGINFO_THREAD_MUTEX
             Mutex mutex;
 #endif//LOGINFO_THREAD_MUTEX
@@ -40,30 +38,6 @@ namespace hgl
 
             void Close(){}
 
-#ifdef LOG_INFO_THREAD
-            void WriteThreadID()
-            {
-                memcpy(log_buf,"[Thread:",8);
-
-                htos(log_buf+8,128-9,pthread_self());
-                strcat(log_buf,LOG_BUF_SIZE,']');
-
-                write(STDOUT_FILENO,log_buf,strlen(log_buf));
-            }
-#endif//LOG_INFO_THREAD
-
-#ifdef LOG_INFO_TIME
-            void WriteTime()
-            {
-                memcpy(log_buf,"[Time:",6);
-
-                ftos(log_buf+6,128-strlen(log_buf),GetDoubleTime());
-                strcat(log_buf,LOG_BUF_SIZE,']');
-
-                write(STDOUT_FILENO,log_buf,strlen(log_buf));
-            }
-#endif//LOG_INFO_TIME
-
             void Write(const LogMessage *msg) override
             {
                 if(!msg)
@@ -73,44 +47,43 @@ namespace hgl
                 mutex.Lock();
             #endif//LOGINFO_THREAD_MUTEX
 
-                log_buf[0]=0;
+                thread_local char log_buf[LOG_BUF_SIZE];
+                int pos=0;
 
                 #ifdef LOG_INFO_THREAD
-                    WriteThreadID();
+                {
+                    memcpy(log_buf+pos,"[Thread:",8); pos+=8;
+                    htos(log_buf+pos,LOG_BUF_SIZE-pos-2,pthread_self());
+                    pos+=static_cast<int>(hgl::strlen(log_buf+pos));
+                    log_buf[pos++]=']';
+                }
                 #endif//LOG_INFO_THREAD
 
                 #ifdef LOG_INFO_TIME
-                    WriteTime();
+                {
+                    memcpy(log_buf+pos,"[Time:",6); pos+=6;
+                    ftos(log_buf+pos,LOG_BUF_SIZE-pos-2,GetDoubleTime());
+                    pos+=static_cast<int>(hgl::strlen(log_buf+pos));
+                    log_buf[pos++]=']';
+                }
                 #endif//LOG_INFO_TIME
 
-                    int pos=hgl::strlen(log_buf);
+                const U8String line=FormatLogLineUtf8(*msg);
+                int copy_len=line.Length();
 
-                    if(msg->text.message_u8&&msg->text.message_u8_length>0)
-                    {
-                        int copy_len=msg->text.message_u8_length;
+                if(copy_len>int(LOG_BUF_SIZE-2-pos))
+                    copy_len=LOG_BUF_SIZE-2-pos;
 
-                        if(copy_len>int(LOG_BUF_SIZE-1-pos))
-                            copy_len=LOG_BUF_SIZE-1-pos;
+                if(copy_len>0)
+                {
+                    memcpy(log_buf+pos,line.c_str(),copy_len);
+                    pos+=copy_len;
+                }
 
-                        if(copy_len>0)
-                        {
-                            memcpy(log_buf+pos,msg->text.message_u8,copy_len);
-                            pos+=copy_len;
-                        }
-                    }
-                    else
-                    if(msg->text.message_u16&&msg->text.message_u16_length>0)
-                    {
-                        const int len=u16_to_u8(log_buf+pos,LOG_BUF_SIZE-pos,msg->text.message_u16,msg->text.message_u16_length);
+                if(pos>0)
+                    write(STDOUT_FILENO,log_buf,pos);
 
-                        if(len>0)
-                            pos+=len;
-                    }
-
-                    if(pos>0)
-                        write(STDOUT_FILENO,log_buf,pos);
-
-                    write(STDOUT_FILENO,"\n",1);
+                write(STDOUT_FILENO,"\n",1);
             #ifdef LOGINFO_THREAD_MUTEX
                 mutex.Unlock();
             #endif//LOGINFO_THREAD_MUTEX

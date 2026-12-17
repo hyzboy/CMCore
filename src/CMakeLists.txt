@@ -378,6 +378,7 @@ SET(CMCORE_LOG_FILES ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/Log.h
                      ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/Logger.h
                      ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/LogLevel.h
                      ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/LogMessage.h
+                     ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/RingBufferLogger.h
                      Log/LogFile.cpp
                      Log/Loginfo.cpp
                      Log/ObjectLogger.cpp)

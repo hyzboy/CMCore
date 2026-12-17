@@ -22,6 +22,7 @@ namespace hgl::logger
 
         friend bool AddLogger(Logger *);
         friend bool SetLogOutputterLevel(LogOutputterId,LogLevel);
+        friend class RingBufferLogger;
 
     public:
 
@@ -40,5 +41,6 @@ namespace hgl::logger
         virtual void Write(const LogMessage *)=0;                                               ///<输出一行日志
     };//class Logger
 
+    bool AddLogger(Logger *log);
     bool InitLogger(const OSString &app_name);
 }//namespace hgl::logger

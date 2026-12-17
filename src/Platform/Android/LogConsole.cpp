@@ -37,10 +37,6 @@ namespace hgl
         */
         class LogAndroidConsole:public Logger
         {
-            char thread_string[256];
-            char time_string[256];
-            char log_buf[LOG_BUF_SIZE];
-
 #ifdef LOGINFO_THREAD_MUTEX
             Mutex mutex;
 #endif//LOGINFO_THREAD_MUTEX
@@ -59,26 +55,6 @@ namespace hgl
 
             void Close(){}
 
-#ifdef LOG_INFO_THREAD
-            void WriteThreadID()
-            {
-                memcpy(thread_string,"[Thread:",8);
-
-                htos(thread_string+8,128-9,pthread_self());
-                strcat(thread_string,LOG_BUF_SIZE,']');
-            }
-#endif//LOG_INFO_THREAD
-
-#ifdef LOG_INFO_TIME
-            void WriteTime()
-            {
-                memcpy(time_string,"[Time:",6);
-
-                ftos(time_string+6,128-strlen(time_string),GetDoubleTime());
-                strcat(time_string,LOG_BUF_SIZE,']');
-            }
-#endif//LOG_INFO_TIME
-
             void Write(const LogMessage *msg) override
             {
                 if(!msg)
@@ -88,45 +64,42 @@ namespace hgl
                 mutex.Lock();
             #endif//LOGINFO_THREAD_MUTEX
 
-                log_buf[0]=0;
+                thread_local char log_buf[LOG_BUF_SIZE];
+                int pos=0;
 
                 #ifdef LOG_INFO_THREAD
-                    WriteThreadID();
-                    strcpy(log_buf,LOG_BUF_SIZE,thread_string);
+                {
+                    memcpy(log_buf+pos,"[Thread:",8); pos+=8;
+                    htos(log_buf+pos,LOG_BUF_SIZE-pos-2,pthread_self());
+                    pos+=static_cast<int>(hgl::strlen(log_buf+pos));
+                    log_buf[pos++]=']';
+                }
                 #endif//LOG_INFO_THREAD
 
                 #ifdef LOG_INFO_TIME
-                    WriteTime();
-                    strcat(log_buf,LOG_BUF_SIZE,time_string);
+                {
+                    memcpy(log_buf+pos,"[Time:",6); pos+=6;
+                    ftos(log_buf+pos,LOG_BUF_SIZE-pos-2,GetDoubleTime());
+                    pos+=static_cast<int>(hgl::strlen(log_buf+pos));
+                    log_buf[pos++]=']';
+                }
                 #endif//LOG_INFO_TIME
 
-                    int pos=hgl::strlen(log_buf);
+                const U8String line=FormatLogLineUtf8(*msg);
+                int copy_len=line.Length();
 
-                    if(msg->text.message_u8&&msg->text.message_u8_length>0)
-                    {
-                        int copy_len=msg->text.message_u8_length;
+                if(copy_len>int(LOG_BUF_SIZE-1-pos))
+                    copy_len=LOG_BUF_SIZE-1-pos;
 
-                        if(copy_len>int(LOG_BUF_SIZE-1-pos))
-                            copy_len=LOG_BUF_SIZE-1-pos;
+                if(copy_len>0)
+                {
+                    memcpy(log_buf+pos,line.c_str(),copy_len);
+                    pos+=copy_len;
+                }
 
-                        if(copy_len>0)
-                        {
-                            memcpy(log_buf+pos,msg->text.message_u8,copy_len);
-                            pos+=copy_len;
-                        }
-                    }
-                    else
-                    if(msg->text.message_u16&&msg->text.message_u16_length>0)
-                    {
-                        const int len=u16_to_u8(log_buf+pos,LOG_BUF_SIZE-pos,msg->text.message_u16,msg->text.message_u16_length);
+                log_buf[pos]=0;
 
-                        if(len>0)
-                            pos+=len;
-                    }
-
-                    log_buf[pos]=0;
-
-                    __android_log_write(ToAndroidPriority(msg->level),"",log_buf);
+                __android_log_write(ToAndroidPriority(msg->level),"",log_buf);
 
             #ifdef LOGINFO_THREAD_MUTEX
                 mutex.Unlock();

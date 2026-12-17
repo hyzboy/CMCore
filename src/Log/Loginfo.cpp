@@ -2,6 +2,7 @@
 #include<hgl/log/Log.h>
 #include<hgl/log/Logger.h>
 #include<hgl/log/LogMessage.h>
+#include<hgl/log/RingBufferLogger.h>
 #include<hgl/time/DateTime.h>
 #include<hgl/type/ValueArray.h>
 #include<hgl/type/UnorderedMap.h>
@@ -119,6 +120,15 @@ namespace hgl
                 return(InvalidLogCategoryId);
 
             LogFilterState &state=GetLogFilterState();
+
+            // 高频路径：绝大多数类别已存在，先读锁查询，避免每次构造 OBJECT_LOGGER 都抢写锁。
+            {
+                ReadLockGuard read_lock(state.lock);
+
+                if(const LogCategoryId *existing=state.category_ids.GetValuePointer(name))
+                    return(*existing);
+            }
+
             WriteLockGuard lock(state.lock);
 
             if(const LogCategoryId *existing=state.category_ids.GetValuePointer(name))
@@ -330,6 +340,7 @@ namespace hgl
             msg.meta.source_location     =std::source_location::current();
             msg.meta.level               =LogLevel::Verbose;
             msg.meta.message_encoding    =LogTextEncoding::Native;
+            msg.meta.raw_text            =true;
             const U8String str_u8   =ToU8String(str);
             const U16String str_u16 =to_u16(str_u8);
 
@@ -351,12 +362,14 @@ namespace hgl
 
             if(n<=0)return;
 
+            RingBufferLogger *active_ring=PeekActiveLogRingBuffer();
             Logger **log=log_list->GetData();
 
             for(int i=0;i<n;i++)
             {
                 (*log)->Close();
-                delete *log;
+                if(*log!=active_ring)
+                    delete *log;
 
                 ++log;
             }
@@ -471,6 +484,7 @@ namespace hgl
         {
             AddLogger(CreateLoggerConsole(LogLevel::Verbose));
             AddLogger(CreateLoggerFile(app_name,LogLevel::Verbose));
+            GetActiveLogRingBuffer();
 
             return InitLog();
         }

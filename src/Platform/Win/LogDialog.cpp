@@ -11,8 +11,6 @@ namespace hgl
         {
             U16String name;
 
-            u16char buf[4096]{};
-
         public:
 
             LogWinDialog(const OSString &n,LogLevel ll):Logger(ll)
@@ -35,24 +33,11 @@ namespace hgl
                 if(!msg)
                     return;
 
-                const u16char *text=msg->text.message_u16;
-                int text_length=msg->text.message_u16_length;
-
-                if(!text||text_length<=0)
-                {
-                    if(msg->text.message_u8&&msg->text.message_u8_length>0)
-                    {
-                        const U16String wide=ToOSString(U8String(msg->text.message_u8,msg->text.message_u8_length));
-
-                        text=wide.c_str();
-                        text_length=wide.Length();
-                    }
-                }
-
-                if(!text||text_length<=0)
+                const U16String line=FormatLogLineUtf16(*msg);
+                if(line.Length()<=0)
                     return;
 
-                MessageBoxW(nullptr,text,name,MB_OK);
+                MessageBoxW(nullptr,line.c_str(),name,MB_OK);
             }
         };//class LogWinDialog
 

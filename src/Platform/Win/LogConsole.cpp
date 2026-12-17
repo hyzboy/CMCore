@@ -20,8 +20,6 @@ namespace hgl
 
             bool is_console=false;                  ///<是否为真正的控制台(而非重定向的管道/文件)
 
-            u8char u8_buf[LOG_BUF_SIZE];            ///<管道/文件模式的UTF-8输出缓冲
-
             bool EnableVirtualTerminal()
             {
                 DWORD mode;
@@ -32,56 +30,56 @@ namespace hgl
                 return SetConsoleMode(static_cast<HANDLE>(console_handle), mode);
             }
 
-            const char *GetAnsiColorByLogLevel(LogLevel level)
+            const u16char *GetAnsiColorByLogLevel(LogLevel level)
             {
                 switch (level)
                 {
-                    case LogLevel::Fatal:   return "\033[1;31m";  // 高亮红色
-                    case LogLevel::Error:   return "\033[31m";    // 红色
-                    case LogLevel::Warning: return "\033[33m";    // 黄色
-                    case LogLevel::Notice:  return "\033[32m";    // 绿色
-                    case LogLevel::Info:    return "\033[36m";    // 青色
-                    case LogLevel::Debug:   return "\033[34m";    // 蓝色
+                    case LogLevel::Fatal:   return L"\033[1;31m";  // 高亮红色
+                    case LogLevel::Error:   return L"\033[31m";    // 红色
+                    case LogLevel::Warning: return L"\033[33m";    // 黄色
+                    case LogLevel::Notice:  return L"\033[32m";    // 绿色
+                    case LogLevel::Info:    return L"\033[36m";    // 青色
+                    case LogLevel::Debug:   return L"\033[34m";    // 蓝色
                     case LogLevel::Verbose:
-                    default:                return "\033[37m";    // 白色
+                    default:                return L"\033[37m";    // 白色
                 }
             }
 
             void WriteToConsole(const u16char *text,int text_length,LogLevel level)
             {
-                const char *color=GetAnsiColorByLogLevel(level);
+                thread_local u16char line[LOG_BUF_SIZE+64];
+                const u16char *color=GetAnsiColorByLogLevel(level);
+                int pos=0;
 
-                WriteConsoleA(console_handle, color, (DWORD)strlen(color), &result, nullptr);
-                WriteConsoleW(console_handle, text, text_length, &result, nullptr);
-                WriteConsoleW(console_handle, L"\n", 1, &result, nullptr);
-                WriteConsoleA(console_handle, "\033[0m", 4, &result, nullptr); // 重置颜色
+                while(color[pos]){ line[pos]=color[pos]; ++pos; }
+
+                int copy_len=text_length;
+                if(copy_len>LOG_BUF_SIZE-2) copy_len=LOG_BUF_SIZE-2;
+                if(copy_len>0){ memcpy(line+pos,text,sizeof(u16char)*copy_len); pos+=copy_len; }
+
+                line[pos++]=L'\n';
+                const u16char reset[]=L"\033[0m";
+                for(int i=0;reset[i];++i) line[pos++]=reset[i];
+
+                WriteConsoleW(console_handle, line, (DWORD)pos, &result, nullptr);
             }
 
             void WriteToPipe(const LogMessage *msg)
             {
-                int len=0;
-
-                if(msg->text.message_u8&&msg->text.message_u8_length>0)
-                {
-                    int copy_len=msg->text.message_u8_length;
-
-                    if(copy_len>LOG_BUF_SIZE-2)
-                        copy_len=LOG_BUF_SIZE-2;
-
-                    memcpy(u8_buf,msg->text.message_u8,copy_len);
-                    len=copy_len;
-                }
-                else if(msg->text.message_u16&&msg->text.message_u16_length>0)
-                {
-                    len=u16_to_u8(u8_buf,LOG_BUF_SIZE-1,msg->text.message_u16,msg->text.message_u16_length);
-                }
+                thread_local u8char u8_buf[LOG_BUF_SIZE];
+                const U8String line=FormatLogLineUtf8(*msg);
+                int len=static_cast<int>(line.Length());
 
                 if(len<=0)
                     return;
 
-                u8_buf[len]='\n';
+                if(len>LOG_BUF_SIZE-2)
+                    len=LOG_BUF_SIZE-2;
 
-                WriteFile(static_cast<HANDLE>(console_handle),u8_buf,len+1,&result,nullptr);
+                memcpy(u8_buf,line.c_str(),sizeof(u8char)*len);
+                u8_buf[len]=(u8char)'\n';
+
+                WriteFile(static_cast<HANDLE>(console_handle),u8_buf,static_cast<DWORD>(len+1),&result,nullptr);
             }
 
         public:
@@ -120,24 +118,11 @@ namespace hgl
 
                 if(is_console)
                 {
-                    const u16char *text=msg->text.message_u16;
-                    int text_length=msg->text.message_u16_length;
-
-                    if(!text||text_length<=0)
-                    {
-                        if(msg->text.message_u8&&msg->text.message_u8_length>0)
-                        {
-                            const U16String wide=ToOSString(U8String(msg->text.message_u8,msg->text.message_u8_length));
-
-                            text=wide.c_str();
-                            text_length=wide.Length();
-                        }
-                    }
-
-                    if(!text||text_length<=0)
+                    const U16String line=FormatLogLineUtf16(*msg);
+                    if(line.Length()<=0)
                         return;
 
-                    WriteToConsole(text,text_length,msg->meta.level);
+                    WriteToConsole(line.c_str(),line.Length(),msg->meta.level);
                 }
                 else
                 {

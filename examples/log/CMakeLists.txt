@@ -11,3 +11,7 @@ cm_example_project("Log" LogCreateExclusiveTest
 cm_example_project("Log" LogRoutingTest
     LogRoutingTest.cpp
 )
+
+cm_example_project("Log" LogTelemetryCoreTest
+    LogTelemetryCoreTest.cpp
+)

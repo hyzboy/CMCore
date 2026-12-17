@@ -3,8 +3,18 @@
 #include<hgl/Charset.h>
 #include<hgl/type/StdString.h>
 #include<hgl/time/DateTime.h>
+#include<hgl/time/Time.h>
+#include<hgl/thread/ThreadIdentity.h>
 #include<hgl/sync/Atomic.h>
+#include<hgl/sync/Mutex.h>
 #include<cstdarg>
+#include<cstring>
+#include<hgl/log/RingBufferLogger.h>
+#include<hgl/utf.h>
+#include<format>
+#include<string>
+#include<string_view>
+#include<vector>
 #include<cstring>
 
 namespace hgl::logger
@@ -13,6 +23,31 @@ namespace hgl::logger
 
     static hgl::atom_uint64 GlobalLogSequence=0;
     static hgl::atom_uint64 GlobalObjectLoggerId=0;
+    static hgl::atom_uint64 GlobalLogFrameSerial=0;
+    static thread_local OSString CurrentLogThreadName;
+
+    void SetLogFrameSerial(const uint64 frame_serial)
+    {
+        GlobalLogFrameSerial=frame_serial;
+    }
+
+    uint64 GetLogFrameSerial()
+    {
+        return GlobalLogFrameSerial;
+    }
+
+    void SetCurrentLogThreadName(const os_char *name)
+    {
+        if(name&&*name)
+            CurrentLogThreadName=OSString(name);
+        else
+            CurrentLogThreadName.Clear();
+    }
+
+    const OSString &GetCurrentLogThreadName()
+    {
+        return CurrentLogThreadName;
+    }
 
     static ObjectLoggerId CreateObjectLoggerId()
     {
@@ -21,6 +56,12 @@ namespace hgl::logger
 
     namespace
     {
+        hgl::Mutex &LogEmitMutex()
+        {
+            static hgl::Mutex mutex;
+            return mutex;
+        }
+
         inline OSString GetLogLevelText(const LogLevel level)
         {
             switch(level)
@@ -134,8 +175,6 @@ namespace hgl::logger
         source_location_min_level=other.source_location_min_level;
         output_module_name=other.output_module_name;
         output_level_name=other.output_level_name;
-        log_buffer_u8.clear();
-        log_buffer_u16.clear();
 
         return *this;
     }
@@ -153,92 +192,134 @@ namespace hgl::logger
             object_type_name=OSString(type_name);
     }
 
+    namespace
+    {
+        OSString BuildLogPrefix(const LogMessageMeta &meta)
+        {
+            if(meta.raw_text)
+                return OSString();
+
+            OSString prefix=OS_TEXT("[#")+OSString::numberOf(meta.sequence_id)+OS_TEXT("]");
+            prefix+=OS_TEXT("[ObjectLogger:")+OSString::numberOf(meta.object_logger_id)+OS_TEXT("]");
+
+            if(!meta.object_instance_name.IsEmpty())
+            {
+                prefix+=OS_TEXT("[");
+                prefix+=meta.object_instance_name;
+                prefix+=OS_TEXT("]");
+            }
+
+            if(meta.include_timestamp)
+            {
+                prefix+=OS_TEXT("[");
+                prefix+=BuildDateTimeString();
+                prefix+=OS_TEXT("]");
+            }
+
+            if(meta.output_module_name && meta.object_instance_name.IsEmpty())
+            {
+                prefix+=OS_TEXT("[");
+                prefix+=(meta.object_type_name&&*meta.object_type_name)
+                        ? OSString(meta.object_type_name)
+                        : OSString(OS_TEXT("Global"));
+                prefix+=OS_TEXT("]");
+            }
+
+            if(meta.output_level_name)
+            {
+                prefix+=OS_TEXT("[");
+                prefix+=GetLogLevelText(meta.level);
+                prefix+=OS_TEXT("]");
+            }
+
+            if(meta.include_source_location)
+            {
+                const char *file_name=GetFileNameOnly(meta.source_location.file_name());
+
+                if(file_name&&*file_name)
+                {
+                    prefix+=OS_TEXT("[");
+                    prefix+=ToOSString(file_name);
+                    prefix+=OS_TEXT(":");
+                    prefix+=OSString::numberOf(uint(meta.source_location.line()));
+                    prefix+=OS_TEXT("]");
+                }
+            }
+
+            prefix+=OS_TEXT(" ");
+            return prefix;
+        }
+    }//namespace
+
+    U8String FormatLogLineUtf8(const LogMessage &msg)
+    {
+        const OSString prefix=BuildLogPrefix(msg.meta);
+        const U8String prefix_u8=ToU8String(prefix);
+
+        if(msg.text.message_u8&&msg.text.message_u8_length>0)
+            return (prefix_u8.IsEmpty()?U8String():prefix_u8) + U8String(msg.text.message_u8,msg.text.message_u8_length);
+
+        if(msg.text.message_u16&&msg.text.message_u16_length>0)
+            return (prefix_u8.IsEmpty()?U8String():prefix_u8) + to_u8(msg.text.message_u16,msg.text.message_u16_length);
+
+        return prefix_u8;
+    }
+
+    U16String FormatLogLineUtf16(const LogMessage &msg)
+    {
+        const U8String u8=FormatLogLineUtf8(msg);
+        return to_u16(u8);
+    }
+
+    void ObjectLogger::EmitRaw(const std::source_location &sl,const LogLevel level,const char *text,const int length)
+    {
+        if(!text||length<=0||!IsEnabled(level))
+            return;
+
+        MutexLock emit_lock(&LogEmitMutex());
+
+        const uint64 seq=++GlobalLogSequence;
+        const uint64 module_seq=++module_message_count;
+
+        LogMessage msg;
+        msg.meta.object_logger_id     =object_logger_id;
+        msg.meta.object_id            =bound_object_id;
+        msg.meta.object_type_id       =bound_object_type_id;
+        msg.meta.category_id          =category_id;
+        msg.meta.object_type_info     =object_type_info;
+        msg.meta.object_instance_name =object_instance_name;
+        msg.meta.category_name        =object_type_name.c_str();
+        msg.meta.object_type_name     =object_type_name.IsEmpty()?OS_TEXT("Global"):object_type_name.c_str();
+        msg.meta.sequence_id          =seq;
+        msg.meta.timestamp_us         =hgl::GetUptimeUs();
+        msg.meta.thread_id            =hgl::CurrentThreadID();
+        msg.meta.frame_serial         =GetLogFrameSerial();
+        if(!CurrentLogThreadName.IsEmpty())
+            msg.meta.thread_name      =CurrentLogThreadName;
+        msg.meta.source_location      =sl;
+        msg.meta.level                =level;
+        msg.meta.message_encoding     =LogTextEncoding::UTF8;
+        msg.meta.include_timestamp    =(time_output_interval>0&&(module_seq%time_output_interval)==0);
+        msg.meta.include_source_location=(int(level)>=int(source_location_min_level));
+        msg.meta.output_module_name   =output_module_name;
+        msg.meta.output_level_name    =output_level_name;
+        msg.text.message_u8           =reinterpret_cast<const u8char *>(text);
+        msg.text.message_u8_length    =length;
+        msg.text.message_u16          =nullptr;
+        msg.text.message_u16_length   =0;
+
+        LogOutput(msg);
+    }
+
     void ObjectLogger::LogString(const std::source_location &sl,const LogLevel level,const os_char *str,const int size)
     {
         if(!str||size<=0)
             return;
 
-        const uint64 seq=++GlobalLogSequence;
-        const uint64 module_seq=++module_message_count;
+        const OSString text(str,size);
+        const U8String utf8=ToU8String(text);
 
-        OSString prefix=OS_TEXT("[#")+OSString::numberOf(seq)+OS_TEXT("]");
-        prefix+=OS_TEXT("[ObjectLogger:")+OSString::numberOf(object_logger_id)+OS_TEXT("]");
-
-        if(!object_instance_name.IsEmpty())
-        {
-            prefix+=OS_TEXT("[");
-            prefix+=object_instance_name;
-            prefix+=OS_TEXT("]");
-        }
-
-        if(time_output_interval>0
-         &&(module_seq%time_output_interval)==0)
-        {
-            prefix+=OS_TEXT("[");
-            prefix+=BuildDateTimeString();
-            prefix+=OS_TEXT("]");
-        }
-
-        if(output_module_name)
-        {
-            if(object_instance_name.IsEmpty())
-            {
-                prefix+=OS_TEXT("[");
-                prefix+=(object_type_name.IsEmpty()?OSString(OS_TEXT("Global")):object_type_name);
-                prefix+=OS_TEXT("]");
-            }
-        }
-
-        if(output_level_name)
-        {
-            prefix+=OS_TEXT("[");
-            prefix+=GetLogLevelText(level);
-            prefix+=OS_TEXT("]");
-        }
-
-        if(int(level)>=int(source_location_min_level))
-        {
-            const char *file_name=GetFileNameOnly(sl.file_name());
-
-            if(file_name&&*file_name)
-            {
-                prefix+=OS_TEXT("[");
-                prefix+=ToOSString(file_name);
-                prefix+=OS_TEXT(":");
-                prefix+=OSString::numberOf(uint(sl.line()));
-                prefix+=OS_TEXT("]");
-            }
-        }
-
-        prefix+=OS_TEXT(" ");
-
-        OSString text(str,size);
-        OSString final_message=prefix+text;
-
-        const U8String final_message_u8=ToU8String(final_message);
-        const U16String final_message_u16=to_u16(final_message_u8);
-
-        LogMessage msg;
-
-        msg.meta.object_logger_id     =object_logger_id;
-        msg.meta.object_id           =bound_object_id;
-        msg.meta.object_type_id      =bound_object_type_id;
-        msg.meta.category_id         =category_id;
-        msg.meta.object_type_info    =object_type_info;
-        msg.meta.object_instance_name=object_instance_name;
-        msg.meta.source_location     =sl;
-        msg.meta.level               =level;
-    #if HGL_OS == HGL_OS_Windows
-        msg.meta.message_encoding    =LogTextEncoding::UTF16;
-    #else
-        msg.meta.message_encoding    =LogTextEncoding::UTF8;
-    #endif
-        msg.text.message_u8          =final_message_u8.c_str();
-        msg.text.message_u8_length   =final_message_u8.Length();
-        msg.text.message_u16         =final_message_u16.c_str();
-        msg.text.message_u16_length  =final_message_u16.Length();
-
-        LogOutput(msg);
+        EmitRaw(sl,level,reinterpret_cast<const char *>(utf8.c_str()),static_cast<int>(utf8.Length()));
     }
 
     void ObjectLogger::LogPrintf(const std::source_location &sl,const LogLevel level,const u8char *fmt, va_list args)
@@ -246,27 +327,17 @@ namespace hgl::logger
         if(!fmt||!*fmt||!IsEnabled(level))return;
         va_list args_copy;
         va_copy(args_copy,args);
-        const int len=std::vsnprintf(nullptr,0,(char *)fmt,args_copy);
+        const int len=std::vsnprintf(nullptr,0,(const char *)fmt,args_copy);
         va_end(args_copy);
 
         if(len>0)
         {
-            log_buffer_u8.resize(len+1);
+            thread_local std::vector<char> buffer;
+            buffer.resize(static_cast<size_t>(len)+1);
 
-            std::vsnprintf((char *)log_buffer_u8.data(),len+1,(const char *)fmt,args);
+            std::vsnprintf(buffer.data(),static_cast<size_t>(len)+1,(const char *)fmt,args);
 
-        #if HGL_OS == HGL_OS_Windows
-
-            int u16len=get_utf16_length(UTF8CharSet,(const char *)log_buffer_u8.data(),len)+1;
-
-            log_buffer_u16.resize(u16len);
-
-            u16len=u8_to_u16(log_buffer_u16.data(),u16len,log_buffer_u8.data(),len);
-
-            LogString(sl,level,log_buffer_u16.data(),u16len);
-        #else
-            LogString(sl,level,log_buffer_u8.data(),len);
-        #endif//HGL_OS == HGL_OS_Windows
+            EmitRaw(sl,level,buffer.data(),len);
         }
     }
 
@@ -288,11 +359,244 @@ namespace hgl::logger
 
         if(len>0)
         {
-            log_buffer_u16.resize(len+1);
-            std::vswprintf(log_buffer_u16.data(),len+1,fmt,args);
+            thread_local std::vector<u16char> buffer;
+            buffer.resize(static_cast<size_t>(len)+1);
+            std::vswprintf(buffer.data(),static_cast<size_t>(len)+1,fmt,args);
 
-            LogString(sl,level,log_buffer_u16.data(),len);
+            const U8String utf8=to_u8(U16String(buffer.data(),len));
+            EmitRaw(sl,level,reinterpret_cast<const char *>(utf8.c_str()),static_cast<int>(utf8.Length()));
         }
     }
 #endif
+
+    void ObjectLogger::LogVFormat(const std::source_location &sl,const LogLevel level,
+                                   std::string_view fmt,std::format_args args)
+    {
+        if(!IsEnabled(level))
+            return;
+
+        thread_local std::string buffer;
+        buffer.clear();
+        std::vformat_to(std::back_inserter(buffer),fmt,args);
+
+        EmitRaw(sl,level,buffer.data(),static_cast<int>(buffer.size()));
+    }
+
+    namespace
+    {
+        void CopyOsTextToUtf8(char *dst,const uint32_t cap,const os_char *src)
+        {
+            if(!dst||cap==0)
+                return;
+
+            dst[0]=0;
+
+            if(!src||!*src)
+                return;
+
+        #if HGL_OS == HGL_OS_Windows
+            const u16char *wide_src=reinterpret_cast<const u16char *>(src);
+            const int n=u16_to_u8(reinterpret_cast<u8char *>(dst),static_cast<int>(cap)-1,
+                                  wide_src,static_cast<int>(::hgl::strlen<u16char>(wide_src))+1);
+            if(n<0)
+                dst[0]=0;
+            else
+                dst[n<static_cast<int>(cap)?n:static_cast<int>(cap)-1]=0;
+        #else
+            const size_t n=strlen(src);
+            const size_t copy=(n<cap-1)?n:cap-1;
+            memcpy(dst,src,copy);
+            dst[copy]=0;
+        #endif
+        }
+    }//namespace
+
+    RingBufferLogger::RingBufferLogger(const uint32_t capacity,const LogLevel default_level)
+        :Logger(default_level),
+         capacity_(capacity>0?capacity:kDefaultCapacity)
+    {
+        SetOutputterName(OS_TEXT("RingBuffer"));
+        records_=new Record[capacity_];
+    }
+
+    RingBufferLogger::~RingBufferLogger()
+    {
+        delete[] records_;
+        records_=nullptr;
+        capacity_=0;
+    }
+
+    void RingBufferLogger::Write(const LogMessage *msg)
+    {
+        if(!msg||!records_||capacity_==0)
+            return;
+
+        MutexLock lock(&lock_);
+
+        const uint32_t index=static_cast<uint32_t>(total_written_%capacity_);
+        Record &rec=records_[index];
+        rec=Record{};
+
+        rec.sequence_id=msg->meta.sequence_id;
+        rec.timestamp_us=msg->meta.timestamp_us;
+        rec.thread_id=msg->meta.thread_id;
+        rec.frame_serial=msg->meta.frame_serial;
+        rec.object_logger_id=msg->meta.object_logger_id;
+        rec.object_id=msg->meta.object_id;
+        rec.object_type_id=msg->meta.object_type_id;
+        rec.category_id=msg->meta.category_id;
+        rec.line=msg->meta.source_location.line();
+        rec.level=msg->meta.level;
+
+        if(msg->meta.category_name&&*msg->meta.category_name)
+            CopyOsTextToUtf8(rec.category_name,kMaxNameBytes,msg->meta.category_name);
+        else if(msg->meta.object_type_name&&*msg->meta.object_type_name)
+            CopyOsTextToUtf8(rec.category_name,kMaxNameBytes,msg->meta.object_type_name);
+
+        if(!msg->meta.thread_name.IsEmpty())
+            CopyOsTextToUtf8(rec.thread_name,kMaxNameBytes,msg->meta.thread_name.c_str());
+
+        if(!msg->meta.object_instance_name.IsEmpty())
+            CopyOsTextToUtf8(rec.instance_name,kMaxNameBytes,msg->meta.object_instance_name.c_str());
+
+        const char *file=msg->meta.source_location.file_name();
+        if(file&&*file)
+        {
+            const char *slash1=strrchr(file,'/');
+            const char *slash2=strrchr(file,'\\');
+            const char *base=file;
+            if(slash1) base=slash1+1;
+            if(slash2&&slash2+1>base) base=slash2+1;
+
+            const size_t n=strlen(base);
+            const size_t copy=(n<kMaxNameBytes-1)?n:kMaxNameBytes-1;
+            memcpy(rec.file_name,base,copy);
+            rec.file_name[copy]=0;
+        }
+
+        if(msg->text.message_u8&&msg->text.message_u8_length>0)
+        {
+            const char *src=reinterpret_cast<const char *>(msg->text.message_u8);
+            const int src_len=msg->text.message_u8_length;
+            const int copy=(src_len>static_cast<int>(kMaxTextBytes-1))?static_cast<int>(kMaxTextBytes-1):src_len;
+            memcpy(rec.text,src,static_cast<size_t>(copy));
+            rec.text[copy]=0;
+            rec.text_length=static_cast<uint32_t>(copy);
+            rec.text_truncated=(copy<src_len)?1u:0u;
+        }
+        else if(msg->text.message_u16&&msg->text.message_u16_length>0)
+        {
+            const U8String utf8=to_u8(msg->text.message_u16,msg->text.message_u16_length);
+            int src_len=utf8.Length();
+            const int copy=(src_len>static_cast<int>(kMaxTextBytes-1))?static_cast<int>(kMaxTextBytes-1):src_len;
+            if(copy>0)
+                memcpy(rec.text,utf8.c_str(),static_cast<size_t>(copy));
+            rec.text[copy]=0;
+            rec.text_length=static_cast<uint32_t>(copy);
+            rec.text_truncated=(copy<src_len)?1u:0u;
+        }
+
+        if(total_written_>=capacity_)
+            ++dropped_count_;
+
+        ++total_written_;
+        latest_sequence_=msg->meta.sequence_id;
+    }
+
+    uint64_t RingBufferLogger::GetDroppedCount() const
+    {
+        MutexLock lock(&lock_);
+        return dropped_count_;
+    }
+
+    uint64_t RingBufferLogger::GetLatestSequence() const
+    {
+        MutexLock lock(&lock_);
+        return latest_sequence_;
+    }
+
+    uint32_t RingBufferLogger::ReadAfter(const uint64_t after_sequence,
+                                         Record *out,
+                                         const uint32_t max_count,
+                                         const LogLevel min_level,
+                                         const LogCategoryId category_id,
+                                         const uint64_t thread_id,
+                                         const bool filter_frame,
+                                         const uint64_t frame_serial) const
+    {
+        if(!out||max_count==0||!records_||capacity_==0)
+            return 0;
+
+        MutexLock lock(&lock_);
+
+        const uint64_t count=(total_written_<capacity_)?total_written_:capacity_;
+        if(count==0)
+            return 0;
+
+        const uint64_t oldest_index=(total_written_-count)%capacity_;
+        uint32_t written=0;
+
+        for(uint64_t k=0;k<count&&written<max_count;++k)
+        {
+            const Record &rec=records_[(oldest_index+k)%capacity_];
+
+            if(rec.sequence_id<=after_sequence)
+                continue;
+
+            if(static_cast<int>(rec.level)<static_cast<int>(min_level))
+                continue;
+
+            if(category_id!=InvalidLogCategoryId&&rec.category_id!=category_id)
+                continue;
+
+            if(thread_id!=0&&rec.thread_id!=thread_id)
+                continue;
+
+            if(filter_frame&&rec.frame_serial!=frame_serial)
+                continue;
+
+            out[written++]=rec;
+        }
+
+        return written;
+    }
+
+    namespace
+    {
+        hgl::Mutex &ActiveRingBufferMutex()
+        {
+            static hgl::Mutex lock;
+            return lock;
+        }
+
+        RingBufferLogger *&ActiveRingBufferSlot()
+        {
+            static RingBufferLogger *active=nullptr;
+            return active;
+        }
+    }//namespace
+
+    RingBufferLogger *GetActiveLogRingBuffer()
+    {
+        RingBufferLogger *active=nullptr;
+
+        {
+            MutexLock guard(&ActiveRingBufferMutex());
+
+            RingBufferLogger *&slot=ActiveRingBufferSlot();
+            if(!slot)
+                slot=new RingBufferLogger();
+
+            active=slot;
+        }
+
+        AddLogger(active);
+        return active;
+    }
+
+    RingBufferLogger *PeekActiveLogRingBuffer()
+    {
+        MutexLock guard(&ActiveRingBufferMutex());
+        return ActiveRingBufferSlot();
+    }
 }//namespace hgl::logger

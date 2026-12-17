@@ -1,6 +1,5 @@
 ﻿#pragma once
 
-#include<iostream>
 #include<source_location>
 #include<hgl/Charset.h>
 #include<hgl/log/LogCategory.h>
@@ -34,6 +33,22 @@ namespace hgl::logger
         LogLevel                level=LogLevel::Info;          ///<日志级别
 
         LogTextEncoding         message_encoding=LogTextEncoding::Native; ///<正文编码
+
+        // ── 结构化诊断元数据（供 Sink / RingBufferLogger / DebugBridge / Viewer 使用）──
+        uint64                  sequence_id=0;                 ///<全局单调消息序号
+        uint64                  timestamp_us=0;                ///<单调时钟微秒时间戳（hgl::GetUptimeUs）
+        uint64                  thread_id=0;                   ///<hgl::CurrentThreadID()
+        uint64                  frame_serial=0;                ///<当前渲染帧序号（未设置时为 0）
+        const os_char *         category_name=nullptr;         ///<类别名只读视图（生命周期由 ObjectLogger 保证）
+        OSString                thread_name;                   ///<当前线程可读名（未命名时为空）
+
+        // ── 延迟文本化：前缀策略由 ObjectLogger 记录，Sink 组装最终文本 ──
+        bool                    include_timestamp=false;       ///<本条是否输出时间前缀
+        bool                    include_source_location=false; ///<本条是否输出文件:行号
+        bool                    output_module_name=false;      ///<是否输出模块名前缀
+        bool                    output_level_name=false;       ///<是否输出级别名前缀
+        bool                    raw_text=false;                ///<为 true 时不添加任何前缀（如启动 Header）
+        const os_char *         object_type_name=nullptr;      ///<模块/类型名只读视图
     };
 
     struct LogMessageText
@@ -50,4 +65,16 @@ namespace hgl::logger
         LogMessageMeta          meta;
         LogMessageText          text;
     };
+
+    /// 由结构化元数据+原始正文组装最终文本行（各 Sink 共用，保持既有前缀格式）
+    U8String FormatLogLineUtf8(const LogMessage &msg);
+    U16String FormatLogLineUtf16(const LogMessage &msg);
+
+    /// 渲染帧上下文（CMCore 不依赖 ULRE.ECS；由引擎帧边界设置）
+    void SetLogFrameSerial(uint64 frame_serial);
+    uint64 GetLogFrameSerial();
+
+    /// 当前线程可读名（可选；未命名时为空）
+    void SetCurrentLogThreadName(const os_char *name);
+    const OSString &GetCurrentLogThreadName();
 }//namespace hgl::logger

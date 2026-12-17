@@ -91,19 +91,10 @@ namespace hgl
                 if(!tos)
                     return;
 
-                if(msg->text.message_u8&&msg->text.message_u8_length>0)
-                {
-                    tos->WriteLine(msg->text.message_u8,msg->text.message_u8_length);
-                    return;
-                }
+                const U8String line=FormatLogLineUtf8(*msg);
 
-                if(msg->text.message_u16&&msg->text.message_u16_length>0)
-                {
-                    const U8String text=to_u8(msg->text.message_u16,msg->text.message_u16_length);
-
-                    if(text.Length()>0)
-                        tos->WriteLine(text.c_str(),text.Length());
-                }
+                if(line.Length()>0)
+                    tos->WriteLine(line.c_str(),line.Length());
             }
         };//class LogFile
 

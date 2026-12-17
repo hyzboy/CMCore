@@ -1,17 +1,15 @@
 ﻿#pragma once
 
 #include<hgl/type/String.h>
-#include<vector>
 #include<hgl/log/LogCategory.h>
 #include<hgl/log/LogLevel.h>
 #include<hgl/object/ObjectIdentity.h>
 #include<hgl/Charset.h>
-#include<hgl/type/StdString.h>
 #include<typeinfo>
-#include<string>
 #include<source_location>
 #include<cstdarg>
 #include<cstdint>
+#include<format>
 
 namespace hgl::logger
 {
@@ -29,9 +27,6 @@ namespace hgl::logger
 
         ObjectId               bound_object_id       =InvalidObjectId; ///< 绑定的宿主对象ID(未绑定为0)
         ObjectTypeId           bound_object_type_id  =InvalidObjectTypeId; ///< 绑定的宿主对象类型ID(未绑定为0)
-
-        std::vector<u8char>    log_buffer_u8;                          ///< UTF-8格式化临时缓冲区
-        std::vector<u16char>   log_buffer_u16;                         ///< UTF-16格式化临时缓冲区
 
         uint64                 module_message_count    =0;             ///< 当前logger已输出消息计数(用于时间采样)
         uint32                 time_output_interval    =100;           ///< 时间输出间隔(每N条输出一次时间，默认100)
@@ -104,31 +99,6 @@ public:
             LogString(sl,level,os_text.c_str(),static_cast<int>(os_text.Length()));
         }
 
-        void LogText(const std::source_location &sl,const LogLevel level,const std::string &text)
-        {
-            if(text.empty()||!IsEnabled(level))
-                return;
-
-            const OSString os_text=ToOSString(text);
-            LogString(sl,level,os_text.c_str(),static_cast<int>(os_text.Length()));
-        }
-
-    #define LOG_HELPER_DECL_STD_STRING(LEVEL_ENUM) \
-        void LEVEL_ENUM(const std::source_location &sl,const std::string &text) \
-        {   \
-            LogText(sl,LogLevel::LEVEL_ENUM,text); \
-        }
-
-        LOG_HELPER_DECL_STD_STRING(Verbose)
-        LOG_HELPER_DECL_STD_STRING(Debug)
-        LOG_HELPER_DECL_STD_STRING(Info)
-        LOG_HELPER_DECL_STD_STRING(Notice)
-        LOG_HELPER_DECL_STD_STRING(Warning)
-        LOG_HELPER_DECL_STD_STRING(Error)
-        LOG_HELPER_DECL_STD_STRING(Fatal)
-
-    #undef LOG_HELPER_DECL_STD_STRING
-
     #define LOG_HELPER_DECL_U16_STRING(LEVEL_ENUM) \
         void LEVEL_ENUM(const std::source_location &sl,const U16String &text) \
         {   \
@@ -145,9 +115,26 @@ public:
 
     #undef LOG_HELPER_DECL_U16_STRING
 
-        void LogString(const std::source_location &,const LogLevel,const os_char *,const int);     ///< 核心输出入口：拼装前缀并下发到sink
+        void LogString(const std::source_location &,const LogLevel,const os_char *,const int);     ///< 预格式化原文入口：下发原始正文（前缀由 Sink 组装）
 
         void LogPrintf(const std::source_location &,const LogLevel,const u8char *,va_list);        ///< UTF-8格式化输出(va_list)
+
+        /// C++20 std::format 核心入口：类型擦除后的 format_args；实现只在 ObjectLogger.cpp 实例化
+        void LogVFormat(const std::source_location &,LogLevel,std::string_view fmt,std::format_args args);
+
+        /// 下发已经格式化好的 UTF-8 正文（内部/扩展使用）
+        void EmitRaw(const std::source_location &,LogLevel,const char *text,int length);
+
+        /// C++20 类型安全格式日志：格式串在编译期检查，参数在调用点擦除为 format_args
+        template<typename... Args>
+        void LogFormat(const std::source_location &sl,const LogLevel level,
+                       std::format_string<Args...> fmt,Args&&... args)
+        {
+            if(!IsEnabled(level))
+                return;
+
+            LogVFormat(sl,level,fmt.get(),std::make_format_args(args...));
+        }
 
     #ifdef HGL_SUPPORT_CHAR8_T
         void LogString(const std::source_location &,const LogLevel,const char *,const size_t);     ///< char*直写入口(兼容char8_t场景)
@@ -211,6 +198,20 @@ public:
     #define LogError(...)   this->Log.Error     (std::source_location::current(),__VA_ARGS__);
     #define LogFatal(...)   this->Log.Fatal     (std::source_location::current(),__VA_ARGS__);
 
+    // C++20 std::format 版本（编译期检查格式串；旧 printf 宏在迁移完成前保留）
+    #define LogInfoF(...)    this->Log.LogFormat(std::source_location::current(),LogLevel::Info,__VA_ARGS__);
+    #define LogNoticeF(...)  this->Log.LogFormat(std::source_location::current(),LogLevel::Notice,__VA_ARGS__);
+    #define LogWarningF(...) this->Log.LogFormat(std::source_location::current(),LogLevel::Warning,__VA_ARGS__);
+    #define LogErrorF(...)   this->Log.LogFormat(std::source_location::current(),LogLevel::Error,__VA_ARGS__);
+    #define LogFatalF(...)   this->Log.LogFormat(std::source_location::current(),LogLevel::Fatal,__VA_ARGS__);
+#ifdef _DEBUG
+    #define LogVerboseF(...) this->Log.LogFormat(std::source_location::current(),LogLevel::Verbose,__VA_ARGS__);
+    #define LogDebugF(...)   this->Log.LogFormat(std::source_location::current(),LogLevel::Debug,__VA_ARGS__);
+#else
+    #define LogVerboseF(...) {}
+    #define LogDebugF(...)   {}
+#endif//
+
     //全局日志对象的快捷方式
 
 #ifdef _DEBUG
@@ -226,6 +227,19 @@ public:
     #define GLogWarning(...)    {::hgl::logger::GlobalLogger.Warning   (std::source_location::current(),__VA_ARGS__);}
     #define GLogError(...)      {::hgl::logger::GlobalLogger.Error     (std::source_location::current(),__VA_ARGS__);}
     #define GLogFatal(...)      {::hgl::logger::GlobalLogger.Fatal     (std::source_location::current(),__VA_ARGS__);}
+
+    #define GLogInfoF(...)      {::hgl::logger::GlobalLogger.LogFormat(std::source_location::current(),::hgl::LogLevel::Info,__VA_ARGS__);}
+    #define GLogNoticeF(...)    {::hgl::logger::GlobalLogger.LogFormat(std::source_location::current(),::hgl::LogLevel::Notice,__VA_ARGS__);}
+    #define GLogWarningF(...)   {::hgl::logger::GlobalLogger.LogFormat(std::source_location::current(),::hgl::LogLevel::Warning,__VA_ARGS__);}
+    #define GLogErrorF(...)     {::hgl::logger::GlobalLogger.LogFormat(std::source_location::current(),::hgl::LogLevel::Error,__VA_ARGS__);}
+    #define GLogFatalF(...)     {::hgl::logger::GlobalLogger.LogFormat(std::source_location::current(),::hgl::LogLevel::Fatal,__VA_ARGS__);}
+#ifdef _DEBUG
+    #define GLogVerboseF(...)   {::hgl::logger::GlobalLogger.LogFormat(std::source_location::current(),::hgl::LogLevel::Verbose,__VA_ARGS__);}
+    #define GLogDebugF(...)     {::hgl::logger::GlobalLogger.LogFormat(std::source_location::current(),::hgl::LogLevel::Debug,__VA_ARGS__);}
+#else
+    #define GLogVerboseF(...)   {}
+    #define GLogDebugF(...)     {}
+#endif//
 
     #define DEFINE_LOGGER_MODULE(name) namespace hgl::logger{::hgl::logger::ObjectLogger Log##name(OS_TEXT(#name));}
     #define DEFINE_LOGGER_MODULE_WITH_LEVEL(name,level) namespace hgl::logger{::hgl::logger::ObjectLogger Log##name(OS_TEXT(#name),level);}
@@ -254,6 +268,19 @@ public:
     #define FLogError(...)     {GetModuleLogger().Error  (std::source_location::current(),__VA_ARGS__);}
     #define FLogFatal(...)     {GetModuleLogger().Fatal  (std::source_location::current(),__VA_ARGS__);}
 
+    #define FLogInfoF(...)     {GetModuleLogger().LogFormat(std::source_location::current(),::hgl::LogLevel::Info,__VA_ARGS__);}
+    #define FLogNoticeF(...)   {GetModuleLogger().LogFormat(std::source_location::current(),::hgl::LogLevel::Notice,__VA_ARGS__);}
+    #define FLogWarningF(...)  {GetModuleLogger().LogFormat(std::source_location::current(),::hgl::LogLevel::Warning,__VA_ARGS__);}
+    #define FLogErrorF(...)    {GetModuleLogger().LogFormat(std::source_location::current(),::hgl::LogLevel::Error,__VA_ARGS__);}
+    #define FLogFatalF(...)    {GetModuleLogger().LogFormat(std::source_location::current(),::hgl::LogLevel::Fatal,__VA_ARGS__);}
+#ifdef _DEBUG
+    #define FLogVerboseF(...)  {GetModuleLogger().LogFormat(std::source_location::current(),::hgl::LogLevel::Verbose,__VA_ARGS__);}
+    #define FLogDebugF(...)    {GetModuleLogger().LogFormat(std::source_location::current(),::hgl::LogLevel::Debug,__VA_ARGS__);}
+#else
+    #define FLogVerboseF(...)  {}
+    #define FLogDebugF(...)    {}
+#endif//
+
 #ifdef _DEBUG
     #define MLogVerbose(name,...)   {::hgl::logger::Log##name.Verbose(std::source_location::current(),__VA_ARGS__);}
     #define MLogDebug(name,...)     {::hgl::logger::Log##name.Debug  (std::source_location::current(),__VA_ARGS__);}
@@ -267,6 +294,19 @@ public:
     #define MLogWarning(name,...)   {::hgl::logger::Log##name.Warning(std::source_location::current(),__VA_ARGS__);}
     #define MLogError(name,...)     {::hgl::logger::Log##name.Error  (std::source_location::current(),__VA_ARGS__);}
     #define MLogFatal(name,...)     {::hgl::logger::Log##name.Fatal  (std::source_location::current(),__VA_ARGS__);}
+
+    #define MLogInfoF(name,...)     {::hgl::logger::Log##name.LogFormat(std::source_location::current(),::hgl::LogLevel::Info,__VA_ARGS__);}
+    #define MLogNoticeF(name,...)   {::hgl::logger::Log##name.LogFormat(std::source_location::current(),::hgl::LogLevel::Notice,__VA_ARGS__);}
+    #define MLogWarningF(name,...)  {::hgl::logger::Log##name.LogFormat(std::source_location::current(),::hgl::LogLevel::Warning,__VA_ARGS__);}
+    #define MLogErrorF(name,...)    {::hgl::logger::Log##name.LogFormat(std::source_location::current(),::hgl::LogLevel::Error,__VA_ARGS__);}
+    #define MLogFatalF(name,...)    {::hgl::logger::Log##name.LogFormat(std::source_location::current(),::hgl::LogLevel::Fatal,__VA_ARGS__);}
+#ifdef _DEBUG
+    #define MLogVerboseF(name,...)  {::hgl::logger::Log##name.LogFormat(std::source_location::current(),::hgl::LogLevel::Verbose,__VA_ARGS__);}
+    #define MLogDebugF(name,...)    {::hgl::logger::Log##name.LogFormat(std::source_location::current(),::hgl::LogLevel::Debug,__VA_ARGS__);}
+#else
+    #define MLogVerboseF(name,...)  {}
+    #define MLogDebugF(name,...)    {}
+#endif//
 
     #define RETURN_FALSE            {GLogVerbose(   OS_TEXT("return(false)"));return(false);}
     #define RETURN_ERROR(v)         {GLogInfo(      OS_TEXT("return error(")+OSString::numberOf(v)+OS_TEXT(")"));return(v);}
