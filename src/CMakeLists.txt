@@ -77,7 +77,6 @@ SET(CMCORE_TYPE_CONTAINER_FILES ${CMCORE_TYPE_INCLUDE_PATH}/BitsArray.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/Queue.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/Stack.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/SeriesPool.h
-                                ${CMCORE_TYPE_INCLUDE_PATH}/ManagedArray.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/FixedValuePool.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/PointerObjectPool.h
                                 )
@@ -121,7 +120,6 @@ SET(CMCORE_TYPE_CACHE_FILES ${CMCORE_TYPE_INCLUDE_PATH}/FlatTree.h
                             ${CMCORE_TYPE_INCLUDE_PATH}/FlatOrderedSet.h
                             ${CMCORE_TYPE_INCLUDE_PATH}/FlatOrderedMap.h
                             ${CMCORE_TYPE_INCLUDE_PATH}/FlatUnorderedSet.h
-                            ${CMCORE_TYPE_INCLUDE_PATH}/ValueArray.h
                             ${CMCORE_TYPE_INCLUDE_PATH}/ValueKVMap.h)
 SOURCE_GROUP("DataType\\Template\\Cache" FILES ${CMCORE_TYPE_CACHE_FILES})
 
