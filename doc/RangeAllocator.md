@@ -23,7 +23,7 @@
 ## 迁移与兼容说明
 
 - 旧 `hgl::BlockAllocator` 已移除，仓库内调用方迁移到 `hgl::RangeAllocator`；外部源码与二进制需重新迁移/编译，不提供旧类适配层。
-- `hgl/vk/buffer/RangeAllocator.h` 仅保留为源码兼容入口，将 `vk::RangeAllocator` / `vk::RangeAllocation` 等别名到 CMCore 类型；原 Vulkan 实现文件已移除，需要重新编译链接，不能依赖旧二进制符号。
+- Vulkan 层的 `RangeAllocator.h` 兼容别名已移除；调用方直接包含 `<hgl/type/RangeAllocator.h>` 并使用 `hgl::RangeAllocator` / `hgl::RangeAllocation`，原 Vulkan 符号不再提供。
 - 旧的 `(offset,size)` 重载暂时保留，但只用于无身份需求的历史调用方，不防同址复用后的旧引用误释放。
 - 迁移保持容量、对齐、归还安全与生命周期契约，不保证相同请求序列的偏移与旧实现逐个一致。
 - `BlockPool` 公开的 `uint32` 块号仍不带世代；`BufferRangePool` 的 control token 与用途证据、`VertexDataManager` 的退休队列、`DeviceMemoryPool` 的设备对齐与映射策略继续留在各自上层。

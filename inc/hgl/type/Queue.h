@@ -46,7 +46,6 @@
  * 8) 类型与约束
  * - `Queue<T>` 仅支持 `std::is_trivially_copyable_v<T>` 为真：适合 `int/float/enum/POD` 等值类型。
  * - 对于非平凡类型，使用 `Queue<T*>`（指针队列），由调用方显式 new/delete 或采用其它所有权策略。
- * - 兼容别名：`ValueQueue<T> = Queue<T>`，`ManagedQueue<T> = Queue<T*>`（用于迁移旧代码）。
  *
  * 9) 清理接口
  * - `Clear()`：清空两段元素计数并复位 `read_offset`，保留已分配容量。
