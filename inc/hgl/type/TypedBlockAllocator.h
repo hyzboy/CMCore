@@ -11,7 +11,8 @@ namespace hgl
      *
      * 绑定一个 C++ 结构 T（必须为 POD/trivially copyable），按 block_size（默认 16
      * 字节）切分。每个对象占 slot_blocks = ceil(sizeof(T)/block_size) 个连续块，
-     * 块号即对象句柄，0 表示空/错误。GPU shader 中直接用 block_index * block_size 寻址。
+     * 公开块号即对象定位符，0 表示空/错误。底层 BlockPool 保存带世代的核心句柄，
+     * 但类型化层向上仍只暴露 uint32 块号；GPU shader 中直接用 block_index * block_size 寻址。
      *
      * 空闲块在本类型内复用（不归还上级 BlockPool），保证同类型对象在块池中局部性良好；
      * 仅在空闲列表耗尽时才向上级批量申请。

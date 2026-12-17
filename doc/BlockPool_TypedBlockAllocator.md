@@ -8,7 +8,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `inc/hgl/type/MemoryAllocator.h` | 内存分配抽象接口（纯虚注入缝） |
-| `inc/hgl/type/BlockAllocator.h` | 块号链管理器（引擎已有，本体系复用它） |
+| `inc/hgl/type/RangeAllocator.h` | 通用连续逻辑区间分配器与值句柄（本体系复用；见 `RangeAllocator.md`） |
 | `inc/hgl/type/BlockPool.h` | 顶级块池：块号 ↔ 字节地址的桥梁 |
 | `inc/hgl/type/TypedBlockAllocator.h` | 绑定 C++ 结构的类型化子分配器 |
 | `examples/datatype/TypedBlockAllocatorTest.cpp` | 随机多材质测试示例 |
@@ -44,14 +44,14 @@
                         ▲  pool->Acquire(count) / Release(start)
 ┌──────────────────────────────────────────────────────────────┐
 │  BlockPool                    顶级块池                          │
-│    组合 BlockAllocator(块号链) + AbstractMemoryAllocator(字节)  │
+│    组合 RangeAllocator(逻辑块区间) + AbstractMemoryAllocator(字节) │
 │    块号 → 字节地址：base + index * block_size                  │
 └──────────────────────────────────────────────────────────────┘
                         ▲  /  ▲
 ┌──────────────────────────┐  ┌────────────────────────────────┐
-│  BlockAllocator            │  │  AbstractMemoryAllocator         │
-│  （只管理块号链，合并空闲）  │  │  （纯虚：AllocMemory/Free/Write） │
-│  节点: UserNode/ChainNode  │  │  实现: MemoryAllocator(堆)       │
+│  RangeAllocator            │  │  AbstractMemoryAllocator         │
+│  （只管理逻辑区间，合并空闲）│  │  （纯虚：AllocMemory/Free/Write） │
+│  句柄: RangeAllocation     │  │  实现: MemoryAllocator(堆)       │
 │                            │  │        或 vkMemory 映射实现      │
 └──────────────────────────┘  └────────────────────────────────┘
 ```
@@ -103,25 +103,23 @@ public:
 
 ---
 
-## 4. BlockAllocator（块号链）
+## 4. RangeAllocator（通用逻辑区间）
 
-引擎已有的底层结构，`BlockPool` 直接复用。它**只管理块号链，不管理实际数据**：
+`BlockPool` 复用 CMCore 的 `hgl::RangeAllocator`，**只管理逻辑区间，不管理实际数据**：
 
-- 把空间切成固定长度的单位，用链表管理空闲与占用情况。
-- 释放时自动**合并相邻**空闲节点；没有相邻节点则新建节点。
-- 申请时查找**最合适**的节点（`Acquire(count) -> UserNode*`）。
+- 按调用方约定单位切分连续空间；`BlockPool` 以 1 个块为逻辑单位，起点对齐为 1。
+- 释放时自动合并相邻空闲段；申请按浪费最小的最佳适配段切分。
+- 句柄 `RangeAllocation` 携带分配器身份和代际；`BlockPool` 私有表保存句柄以检测归属、重复释放和同址 ABA。
 
 ```cpp
-struct UserNode { int start, count; ... };   // 用户占用节点
-struct ChainNode { ChainNode *prev,*next; int start,count; ... }; // 空闲链节点
-
-bool Init(const int mc);
-UserNode *Acquire(const int acquire_count);  // 请求一个数据区块
-bool Release(UserNode *ud);                  // 释放一个数据区块
+bool Init(const uint64 capacity, const uint64 alignment);
+bool Acquire(const uint64 size, RangeAllocation &out_allocation);
+bool Release(const RangeAllocation &allocation);
 ```
 
-`BlockPool` 通过 `UserNode` 拿到起始块号，并用一张 `UnorderedMap<start, UserNode*>` 做反查，
-从而让 `Release(start)` 只需起始块号即可 O(1) 找到占用节点、得知连续长度。
+`BlockPool` 用私有 `UnorderedMap<uint32, RangeAllocation> allocations_by_start` 按起始块号反查句柄，
+从而让 `Release(start)` 无需调用方记住长度。公开块号仍是裸 `uint32`，同址复用后的旧块号无法仅凭数值区分，
+需要代际身份的上层应保存 `RangeAllocation` 句柄或使用自身 token。
 
 ---
 
@@ -132,13 +130,13 @@ bool Release(UserNode *ud);                  // 释放一个数据区块
 ```cpp
 class BlockPool
 {
-    BlockAllocator           block_alloc;       // 块号分配器
+    RangeAllocator           block_alloc;       // 通用逻辑区间分配器
     AbstractMemoryAllocator *memory_allocator;  // 底层字节内存（注入，非拥有）
 
     uint32 block_size;   // 每块字节数（默认 16）
     uint32 max_count;    // 总块数
 
-    UnorderedMap<uint32, BlockAllocator::UserNode*> node_by_start; // 起始块号反查
+    UnorderedMap<uint32, RangeAllocation> allocations_by_start; // 起始块号反查
 };
 ```
 
@@ -158,7 +156,7 @@ class BlockPool
 - **0 号块保留**：`Init` 末尾 `Acquire(1)` 永久占用块 0，此后 `Acquire` 返回的块号恒 `>=1`；
   `Acquire(0)` 返回 0，`Release(0)` 恒失败。因此池必须至少 2 块。
 - **字节地址公式**：`GetData(index) == GetBase() + index * block_size`。
-- **反查释放**：`Release(start)` 通过 `node_by_start` 反查 `UserNode`，无需调用方记住 `count`。
+- **反查释放**：`Release(start)` 通过 `allocations_by_start` 反查句柄，无需调用方记住 `count`；拒绝重复释放与内部起始块号。
 
 ---
 

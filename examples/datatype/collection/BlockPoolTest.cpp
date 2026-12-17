@@ -122,6 +122,42 @@ static void TestMultiBlock()
     TEST_ASSERT(pool.Release(seg), "Release segment");
 }
 
+static void TestReuseAndCoalesce()
+{
+    std::printf("\n=== BlockPool: Reuse and Coalescing ===\n");
+
+    MemoryAllocator ma;
+    BlockPool pool;
+    TEST_ASSERT(pool.Init(&ma, 20, 16), "Init 20 blocks");
+    TEST_ASSERT(pool.GetFreeCount() == 19, "Sentinel leaves 19 free blocks");
+
+    const uint32 s1 = pool.Acquire(4);   // [1,5)
+    const uint32 s2 = pool.Acquire(5);   // [5,10)
+    const uint32 s3 = pool.Acquire(3);   // [10,13)
+    TEST_ASSERT(s1 == 1 && s2 == 5 && s3 == 10, "Sequential ranges start where previous ends");
+    TEST_ASSERT(!pool.Release(2), "Interior block start is not a valid allocation handle");
+    TEST_ASSERT(pool.GetFreeCount() == 7, "Rejected interior release leaves free count unchanged");
+
+    TEST_ASSERT(pool.Release(s2), "Release middle segment");
+    const uint32 reuse = pool.Acquire(3);
+    TEST_ASSERT(reuse == 5, "Best-fit acquires from released hole");
+    TEST_ASSERT(pool.GetFreeCount() == 9, "Split hole leaves two free blocks");
+
+    TEST_ASSERT(pool.Release(s1), "Release first segment");
+    const uint32 exact = pool.Acquire(2);
+    TEST_ASSERT(exact == 8, "Best-fit consumes exact two-block hole");
+    TEST_ASSERT(pool.GetFreeCount() == 11, "Free count after consuming hole");
+
+    TEST_ASSERT(pool.Release(s3), "Release segment adjacent to tail");
+    TEST_ASSERT(pool.Release(exact), "Release two-block segment between free ranges");
+    TEST_ASSERT(pool.Release(reuse), "Release segment that bridges both sides");
+    TEST_ASSERT(pool.GetFreeCount() == 19, "Adjacent ranges coalesced back to full free capacity");
+
+    const uint32 whole = pool.Acquire(19);
+    TEST_ASSERT(whole == 1, "Coalesced free range allocates as one segment");
+    TEST_ASSERT(pool.Release(whole), "Release whole free range");
+}
+
 int os_main(int, os_char **)
 {
     hgltest::reset();
@@ -130,6 +166,7 @@ int os_main(int, os_char **)
     TestAcquireRelease();
     TestExhaustion();
     TestMultiBlock();
+    TestReuseAndCoalesce();
 
     return TEST_SUMMARY();
 }
