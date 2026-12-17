@@ -33,6 +33,24 @@ namespace std
             return formatter<const char*,char>::format(reinterpret_cast<const char*>(value),ctx);
         }
     };
+
+    template<size_t N> struct formatter<hgl::u8char[N],char> : formatter<const char*,char>
+    {
+        template<typename FormatContext>
+        auto format(const hgl::u8char (&value)[N],FormatContext &ctx) const
+        {
+            return formatter<const char*,char>::format(reinterpret_cast<const char*>(value),ctx);
+        }
+    };
+
+    template<size_t N> struct formatter<const hgl::u8char[N],char> : formatter<const char*,char>
+    {
+        template<typename FormatContext>
+        auto format(const hgl::u8char (&value)[N],FormatContext &ctx) const
+        {
+            return formatter<const char*,char>::format(reinterpret_cast<const char*>(value),ctx);
+        }
+    };
 }//namespace std
 #endif//HGL_SUPPORT_CHAR8_T
 
@@ -55,6 +73,24 @@ namespace std
     {
         template<typename FormatContext>
         auto format(wchar_t *value,FormatContext &ctx) const
+        {
+            return formatter<const wchar_t*,char>::format(value,ctx);
+        }
+    };
+
+    template<size_t N> struct formatter<const wchar_t[N],char> : formatter<const wchar_t*,char>
+    {
+        template<typename FormatContext>
+        auto format(const wchar_t (&value)[N],FormatContext &ctx) const
+        {
+            return formatter<const wchar_t*,char>::format(value,ctx);
+        }
+    };
+
+    template<size_t N> struct formatter<wchar_t[N],char> : formatter<const wchar_t*,char>
+    {
+        template<typename FormatContext>
+        auto format(const wchar_t (&value)[N],FormatContext &ctx) const
         {
             return formatter<const wchar_t*,char>::format(value,ctx);
         }
