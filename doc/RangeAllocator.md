@@ -18,4 +18,12 @@
 
 空闲段表按起点有序，活跃表保存句柄。`Acquire` 查找最佳适配段（等价浪费最小的可用段），
 切分并维护左/右空闲段；`Release` 删除活跃项并与相邻空闲段合并。元数据随活跃项和空闲段数量按需增长，
-不随容量（元素数/字节数）预分配。
+不随容量（元素数/字节数）预分配；失败前先校验并预留元数据容量，不在半更新状态上返回失败。
+
+## 迁移与兼容说明
+
+- 旧 `hgl::BlockAllocator` 已移除，仓库内调用方迁移到 `hgl::RangeAllocator`；外部源码与二进制需重新迁移/编译，不提供旧类适配层。
+- `hgl/vk/buffer/RangeAllocator.h` 仅保留为源码兼容入口，将 `vk::RangeAllocator` / `vk::RangeAllocation` 等别名到 CMCore 类型；原 Vulkan 实现文件已移除，需要重新编译链接，不能依赖旧二进制符号。
+- 旧的 `(offset,size)` 重载暂时保留，但只用于无身份需求的历史调用方，不防同址复用后的旧引用误释放。
+- 迁移保持容量、对齐、归还安全与生命周期契约，不保证相同请求序列的偏移与旧实现逐个一致。
+- `BlockPool` 公开的 `uint32` 块号仍不带世代；`BufferRangePool` 的 control token 与用途证据、`VertexDataManager` 的退休队列、`DeviceMemoryPool` 的设备对齐与映射策略继续留在各自上层。

@@ -39,12 +39,10 @@ SET(CMCORE_TYPE_COLLECTION_FILES ${CMCORE_TYPE_INCLUDE_PATH}/Collection.h
                                  Type/Collection.cpp)
 SOURCE_GROUP("DataType\\Collection" FILES ${CMCORE_TYPE_COLLECTION_FILES})
 
-## BlockAllocator 数据链
-SET(CMCORE_TYPE_DATACHAIN_FILES ${CMCORE_TYPE_INCLUDE_PATH}/BlockAllocator.h
-                                ${CMCORE_TYPE_INCLUDE_PATH}/BlockPool.h
-                                ${CMCORE_TYPE_INCLUDE_PATH}/TypedBlockAllocator.h
-                                Type/BlockAllocator.cpp)
-SOURCE_GROUP("DataType\\BlockAllocator" FILES ${CMCORE_TYPE_DATACHAIN_FILES})
+## BlockPool / TypedBlockAllocator 块内存分配栈
+SET(CMCORE_TYPE_BLOCKPOOL_FILES ${CMCORE_TYPE_INCLUDE_PATH}/BlockPool.h
+                                ${CMCORE_TYPE_INCLUDE_PATH}/TypedBlockAllocator.h)
+SOURCE_GROUP("DataType\\BlockPool" FILES ${CMCORE_TYPE_BLOCKPOOL_FILES})
 
 ## RangeAllocator 通用连续逻辑区间分配器
 SET(CMCORE_TYPE_RANGE_FILES ${CMCORE_TYPE_INCLUDE_PATH}/RangeAllocator.h
@@ -75,7 +73,6 @@ SOURCE_GROUP("DataType\\Template\\MemoryMgr" FILES ${CMCORE_TYPE_MEMORY_MGR_FILE
 
 ## Template 模板类 - 容器集合
 SET(CMCORE_TYPE_CONTAINER_FILES ${CMCORE_TYPE_INCLUDE_PATH}/BitsArray.h
-                                ${CMCORE_TYPE_INCLUDE_PATH}/BlockAllocator.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/Collection.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/TypedCollection.h
                                 ${CMCORE_TYPE_INCLUDE_PATH}/PtrArray.h
@@ -423,7 +420,7 @@ add_cm_library(CMCore "CM" ${CMCORE_ROOT_INCLUDE_PATH}
                         ${CMCORE_TYPE_CACHE_FILES}
                         ${CMCORE_TYPE_CORE_FILES}
                         ${CMCORE_TYPE_COLLECTION_FILES}
-                        ${CMCORE_TYPE_DATACHAIN_FILES}
+                        ${CMCORE_TYPE_BLOCKPOOL_FILES}
                         ${CMCORE_TYPE_MEMORY_FILES}
                         ${CMCORE_IO_ALL_FILES}
                         ${CMCORE_TYPE_IDNAME_FILES}
