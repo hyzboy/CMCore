@@ -7,15 +7,17 @@
 #include<hgl/thread/ThreadIdentity.h>
 #include<hgl/sync/Atomic.h>
 #include<hgl/sync/Mutex.h>
+#include<hgl/type/UnorderedMap.h>
+#include<hgl/type/ManagedArray.h>
 #include<cstdarg>
 #include<cstring>
+#include<chrono>
 #include<hgl/log/RingBufferLogger.h>
 #include<hgl/utf.h>
 #include<format>
 #include<string>
 #include<string_view>
 #include<vector>
-#include<cstring>
 
 namespace hgl::logger
 {
@@ -24,7 +26,23 @@ namespace hgl::logger
     static hgl::atom_uint64 GlobalLogSequence=0;
     static hgl::atom_uint64 GlobalObjectLoggerId=0;
     static hgl::atom_uint64 GlobalLogFrameSerial=0;
+    static hgl::atom_bool   GlobalLogTimestampEnabled{true};
     static thread_local OSString CurrentLogThreadName;
+
+    namespace
+    {
+        hgl::Mutex &LogThreadNamesMutex()
+        {
+            static hgl::Mutex mutex;
+            return mutex;
+        }
+
+        hgl::UnorderedMap<uint64,OSString> &LogThreadNames()
+        {
+            static hgl::UnorderedMap<uint64,OSString> names;
+            return names;
+        }
+    }//namespace
 
     void SetLogFrameSerial(const uint64 frame_serial)
     {
@@ -36,17 +54,91 @@ namespace hgl::logger
         return GlobalLogFrameSerial;
     }
 
+    void SetLogTimestampEnabled(const bool enabled)
+    {
+        GlobalLogTimestampEnabled=enabled;
+    }
+
+    bool IsLogTimestampEnabled()
+    {
+        return GlobalLogTimestampEnabled.load();
+    }
+
+    uint64 GetLogBootWallTimeUs()
+    {
+        static const uint64 boot_wall_time_us=[]()->uint64
+        {
+            using namespace std::chrono;
+            const uint64 wall_now=static_cast<uint64>(
+                duration_cast<microseconds>(system_clock::now().time_since_epoch()).count());
+            const uint64 uptime_now=hgl::GetUptimeUs();
+            return wall_now>uptime_now?wall_now-uptime_now:0;
+        }();
+        return boot_wall_time_us;
+    }
+
     void SetCurrentLogThreadName(const os_char *name)
     {
         if(name&&*name)
             CurrentLogThreadName=OSString(name);
         else
             CurrentLogThreadName.Clear();
+
+        const uint64 tid=hgl::CurrentThreadID();
+        MutexLock lock(&LogThreadNamesMutex());
+        auto &names=LogThreadNames();
+
+        if(CurrentLogThreadName.IsEmpty())
+        {
+            names.DeleteByKey(tid);
+            return;
+        }
+
+        if(!names.Update(tid,CurrentLogThreadName))
+            names.Add(tid,CurrentLogThreadName);
     }
 
     const OSString &GetCurrentLogThreadName()
     {
         return CurrentLogThreadName;
+    }
+
+    bool GetLogThreadName(const uint64 thread_id,OSString &out)
+    {
+        MutexLock lock(&LogThreadNamesMutex());
+        const OSString *name=LogThreadNames().GetValuePointer(thread_id);
+        if(!name)
+            return false;
+
+        out=*name;
+        return true;
+    }
+
+    int GetLogThreadCount()
+    {
+        MutexLock lock(&LogThreadNamesMutex());
+        return LogThreadNames().GetCount();
+    }
+
+    bool GetLogThreadByIndex(const int index,uint64 &id,OSString &out)
+    {
+        MutexLock lock(&LogThreadNamesMutex());
+        hgl::UnorderedMap<uint64,OSString> &names=LogThreadNames();
+        if(index<0||index>=names.GetCount())
+            return false;
+
+        int current=0;
+        for(const auto &item:names)
+        {
+            if(current++==index)
+            {
+                id=item.first;
+                out=item.second;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     static ObjectLoggerId CreateObjectLoggerId()
@@ -209,7 +301,7 @@ namespace hgl::logger
                 prefix+=OS_TEXT("]");
             }
 
-            if(meta.include_timestamp)
+            if(meta.include_timestamp&&GlobalLogTimestampEnabled.load())
             {
                 prefix+=OS_TEXT("[");
                 prefix+=BuildDateTimeString();
@@ -290,8 +382,9 @@ namespace hgl::logger
         msg.meta.object_instance_name =object_instance_name;
         msg.meta.category_name        =object_type_name.c_str();
         msg.meta.object_type_name     =object_type_name.IsEmpty()?OS_TEXT("Global"):object_type_name.c_str();
+        const bool timestamp_enabled=GlobalLogTimestampEnabled.load();
         msg.meta.sequence_id          =seq;
-        msg.meta.timestamp_us         =hgl::GetUptimeUs();
+        msg.meta.timestamp_us         =timestamp_enabled?hgl::GetUptimeUs():0;
         msg.meta.thread_id            =hgl::CurrentThreadID();
         msg.meta.frame_serial         =GetLogFrameSerial();
         if(!CurrentLogThreadName.IsEmpty())
@@ -299,7 +392,7 @@ namespace hgl::logger
         msg.meta.source_location      =sl;
         msg.meta.level                =level;
         msg.meta.message_encoding     =LogTextEncoding::UTF8;
-        msg.meta.include_timestamp    =(time_output_interval>0&&(module_seq%time_output_interval)==0);
+        msg.meta.include_timestamp    =timestamp_enabled&&(time_output_interval>0&&(module_seq%time_output_interval)==0);
         msg.meta.include_source_location=(int(level)>=int(source_location_min_level));
         msg.meta.output_module_name   =output_module_name;
         msg.meta.output_level_name    =output_level_name;
@@ -384,32 +477,92 @@ namespace hgl::logger
 
     namespace
     {
-        void CopyOsTextToUtf8(char *dst,const uint32_t cap,const os_char *src)
+        hgl::Mutex &LogFileNameTableMutex()
         {
-            if(!dst||cap==0)
-                return;
+            static hgl::Mutex mutex;
+            return mutex;
+        }
 
-            dst[0]=0;
+        hgl::UnorderedMap<uint64,uint32> &LogFileNamePtrMap()
+        {
+            static hgl::UnorderedMap<uint64,uint32> map;
+            return map;
+        }
 
-            if(!src||!*src)
-                return;
-
-        #if HGL_OS == HGL_OS_Windows
-            const u16char *wide_src=reinterpret_cast<const u16char *>(src);
-            const int n=u16_to_u8(reinterpret_cast<u8char *>(dst),static_cast<int>(cap)-1,
-                                  wide_src,static_cast<int>(::hgl::strlen<u16char>(wide_src))+1);
-            if(n<0)
-                dst[0]=0;
-            else
-                dst[n<static_cast<int>(cap)?n:static_cast<int>(cap)-1]=0;
-        #else
-            const size_t n=strlen(src);
-            const size_t copy=(n<cap-1)?n:cap-1;
-            memcpy(dst,src,copy);
-            dst[copy]=0;
-        #endif
+        hgl::ManagedArray<AnsiString> &LogFileNameTable()
+        {
+            static hgl::ManagedArray<AnsiString> names;
+            return names;
         }
     }//namespace
+
+    uint32 LogInternFileName(const char *file_name)
+    {
+        if(!file_name||!*file_name)
+            return 0;
+
+        const uint64 ptr_key=reinterpret_cast<uint64>(file_name);
+        MutexLock lock(&LogFileNameTableMutex());
+
+        hgl::UnorderedMap<uint64,uint32> &ptr_map=LogFileNamePtrMap();
+        hgl::ManagedArray<AnsiString> &names=LogFileNameTable();
+
+        if(const uint32 *cached=ptr_map.GetValuePointer(ptr_key))
+        {
+            if(*cached>=1&&*cached<=static_cast<uint32>(names.GetCount())&&
+               strcmp(names[*cached-1]->c_str(),file_name)==0)
+                return *cached;
+        }
+
+        for(int i=0;i<names.GetCount();++i)
+        {
+            if(strcmp(names[i]->c_str(),file_name)==0)
+            {
+                const uint32 id=static_cast<uint32>(i+1);
+                if(!ptr_map.Update(ptr_key,id))
+                    ptr_map.Add(ptr_key,id);
+                return id;
+            }
+        }
+
+        names.Create(file_name);
+        const uint32 id=static_cast<uint32>(names.GetCount());
+        if(!ptr_map.Update(ptr_key,id))
+            ptr_map.Add(ptr_key,id);
+        return id;
+    }
+
+    bool GetLogFileNameById(const uint32 id,AnsiString &out)
+    {
+        if(id==0)
+            return false;
+
+        MutexLock lock(&LogFileNameTableMutex());
+        hgl::ManagedArray<AnsiString> &names=LogFileNameTable();
+        if(id>static_cast<uint32>(names.GetCount()))
+            return false;
+
+        out=*names[id-1];
+        return true;
+    }
+
+    int GetLogFileNameCount()
+    {
+        MutexLock lock(&LogFileNameTableMutex());
+        return LogFileNameTable().GetCount();
+    }
+
+    bool GetLogFileNameByIndex(const int index,uint32 &id,AnsiString &out)
+    {
+        MutexLock lock(&LogFileNameTableMutex());
+        hgl::ManagedArray<AnsiString> &names=LogFileNameTable();
+        if(index<0||index>=names.GetCount())
+            return false;
+
+        id=static_cast<uint32>(index+1);
+        out=*names[index];
+        return true;
+    }
 
     RingBufferLogger::RingBufferLogger(const uint32_t capacity,const LogLevel default_level)
         :Logger(default_level),
@@ -445,34 +598,9 @@ namespace hgl::logger
         rec.object_id=msg->meta.object_id;
         rec.object_type_id=msg->meta.object_type_id;
         rec.category_id=msg->meta.category_id;
+        rec.file_id=LogInternFileName(msg->meta.source_location.file_name());
         rec.line=msg->meta.source_location.line();
         rec.level=msg->meta.level;
-
-        if(msg->meta.category_name&&*msg->meta.category_name)
-            CopyOsTextToUtf8(rec.category_name,kMaxNameBytes,msg->meta.category_name);
-        else if(msg->meta.object_type_name&&*msg->meta.object_type_name)
-            CopyOsTextToUtf8(rec.category_name,kMaxNameBytes,msg->meta.object_type_name);
-
-        if(!msg->meta.thread_name.IsEmpty())
-            CopyOsTextToUtf8(rec.thread_name,kMaxNameBytes,msg->meta.thread_name.c_str());
-
-        if(!msg->meta.object_instance_name.IsEmpty())
-            CopyOsTextToUtf8(rec.instance_name,kMaxNameBytes,msg->meta.object_instance_name.c_str());
-
-        const char *file=msg->meta.source_location.file_name();
-        if(file&&*file)
-        {
-            const char *slash1=strrchr(file,'/');
-            const char *slash2=strrchr(file,'\\');
-            const char *base=file;
-            if(slash1) base=slash1+1;
-            if(slash2&&slash2+1>base) base=slash2+1;
-
-            const size_t n=strlen(base);
-            const size_t copy=(n<kMaxNameBytes-1)?n:kMaxNameBytes-1;
-            memcpy(rec.file_name,base,copy);
-            rec.file_name[copy]=0;
-        }
 
         if(msg->text.message_u8&&msg->text.message_u8_length>0)
         {

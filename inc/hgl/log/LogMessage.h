@@ -74,7 +74,20 @@ namespace hgl::logger
     void SetLogFrameSerial(uint64 frame_serial);
     uint64 GetLogFrameSerial();
 
+    /// 日志时间采样开关：关闭时 EmitRaw 跳过 GetUptimeUs()（timestamp_us=0），
+    /// 且 Console/File 前缀跳过日历时间格式化（sequence_id 仍严格递增）。
+    void SetLogTimestampEnabled(bool enabled);
+    bool IsLogTimestampEnabled();
+
+    /// 进程启动时的墙钟时间（Unix epoch 微秒），供外部查看器把 timestamp_us 换算成本地时间
+    uint64 GetLogBootWallTimeUs();
+
     /// 当前线程可读名（可选；未命名时为空）
     void SetCurrentLogThreadName(const os_char *name);
     const OSString &GetCurrentLogThreadName();
+
+    /// 线程 ID -> 可读名映射（供 DebugBridge 字典下发；未命名返回 false）
+    bool GetLogThreadName(uint64 thread_id,OSString &out);
+    int  GetLogThreadCount();
+    bool GetLogThreadByIndex(int index,uint64 &id,OSString &out);
 }//namespace hgl::logger

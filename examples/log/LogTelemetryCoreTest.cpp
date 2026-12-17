@@ -84,15 +84,37 @@ int main()
             if(rec.frame_serial!=1234) return 61;
             if(rec.level!=LogLevel::Info) return 62;
             if(rec.category_id==InvalidLogCategoryId) return 63;
-            if(rec.category_name[0]==0) return 64;
+            OSString category_name;
+            if(!GetLogCategoryName(rec.category_id,category_name)||category_name.IsEmpty())
+                return 64;
             if(rec.line==0) return 65;
-            if(rec.file_name[0]==0) return 66;
+            if(rec.file_id==0) return 66;
+            AnsiString file_name;
+            if(!GetLogFileNameById(rec.file_id,file_name)||file_name.IsEmpty())
+                return 67;
             found_format=true;
         }
     }
 
     if(!found_format)
         return 7;
+
+    // 文件名驻留：相同内容（即使指针不同）返回同一 ID，且热路径只做查表
+    {
+        char temp_file[]="E:\\ULRE\\CMCore\\examples\\log\\LogTelemetryCoreTest.cpp";
+        const uint32 direct_a=LogInternFileName(temp_file);
+        const uint32 direct_b=LogInternFileName(temp_file);
+        if(direct_a==0||direct_a!=direct_b)
+            return 68;
+
+        AnsiString resolved;
+        if(!GetLogFileNameById(direct_a,resolved)||
+           strcmp(resolved.c_str(),temp_file)!=0)
+            return 69;
+
+        if(GetLogFileNameCount()<=0)
+            return 70;
+    }
 
     // 旧 printf 路径与新 format 路径共存
     const uint64 legacy_cursor=ring->GetLatestSequence();
@@ -121,8 +143,15 @@ int main()
     const uint64 thread_cursor=ring->GetLatestSequence();
     GLogInfo("main thread message");
     count=ring->ReadAfter(thread_cursor,records.GetData(),16);
-    if(count!=1||strcmp(records[0].thread_name,"main-log-test")!=0)
+    if(count!=1)
         return 11;
+
+    {
+        OSString resolved_thread;
+        if(!GetLogThreadName(records[0].thread_id,resolved_thread)||
+           resolved_thread!=OS_TEXT("main-log-test"))
+            return 110;
+    }
 
     const uint64 concurrency_cursor=ring->GetLatestSequence();
     constexpr int kWorkerCount=2;
@@ -154,10 +183,14 @@ int main()
         if(rec.thread_id==0)
             return 16;
 
-        if(strcmp(rec.thread_name,"log-worker-1")==0&&
+        OSString resolved_thread;
+        if(!GetLogThreadName(rec.thread_id,resolved_thread))
+            return 170;
+
+        if(resolved_thread==OS_TEXT("log-worker-1")&&
            strncmp(rec.text,"worker 1 ",9)==0)
             ++worker_a_seen;
-        else if(strcmp(rec.thread_name,"log-worker-2")==0&&
+        else if(resolved_thread==OS_TEXT("log-worker-2")&&
                 strncmp(rec.text,"worker 2 ",9)==0)
             ++worker_b_seen;
         else
@@ -236,6 +269,42 @@ int main()
     small_count=small_filter.ReadAfter(0,small_records,8,LogLevel::Verbose,InvalidLogCategoryId,0,true,504);
     if(small_count!=1||small_records[0].sequence_id!=4)
         return 25;
+
+    // 时间采样屏蔽：关闭后 timestamp_us=0 但仍保留严格 sequence_id 顺序
+    {
+        if(!IsLogTimestampEnabled())
+            return 26;
+
+        SetLogTimestampEnabled(false);
+        if(IsLogTimestampEnabled())
+            return 27;
+
+        const uint64 no_ts_cursor=ring->GetLatestSequence();
+        GLogInfo("no timestamp 1");
+        GLogInfo("no timestamp 2");
+        if(IsLogTimestampEnabled())
+            return 28;
+
+        records.Resize(8);
+        count=ring->ReadAfter(no_ts_cursor,records.GetData(),8);
+        if(count!=2)
+            return 29;
+        if(records[0].timestamp_us!=0||records[1].timestamp_us!=0)
+            return 30;
+        if(records[0].sequence_id>=records[1].sequence_id)
+            return 31;
+
+        SetLogTimestampEnabled(true);
+        const uint64 ts_cursor=ring->GetLatestSequence();
+        GLogInfo("timestamp restored");
+        count=ring->ReadAfter(ts_cursor,records.GetData(),8);
+        if(count!=1||records[0].timestamp_us==0)
+            return 32;
+
+        const uint64 boot_wall=GetLogBootWallTimeUs();
+        if(boot_wall==0)
+            return 33;
+    }
 
     return 0;
 }

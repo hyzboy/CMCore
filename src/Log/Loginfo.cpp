@@ -162,6 +162,55 @@ namespace hgl
             return category_id?*category_id:InvalidLogCategoryId;
         }
 
+        bool GetLogCategoryName(const LogCategoryId category_id,OSString &out)
+        {
+            if(category_id==InvalidLogCategoryId)
+                return false;
+
+            LogFilterState &state=GetLogFilterState();
+            ReadLockGuard lock(state.lock);
+
+            for(const auto &item:state.category_ids)
+            {
+                if(item.second==category_id)
+                {
+                    out=item.first;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        int GetLogCategoryCount()
+        {
+            LogFilterState &state=GetLogFilterState();
+            ReadLockGuard lock(state.lock);
+            return state.category_ids.GetCount();
+        }
+
+        bool GetLogCategoryByIndex(const int index,LogCategoryId &id,OSString &out)
+        {
+            LogFilterState &state=GetLogFilterState();
+            ReadLockGuard lock(state.lock);
+
+            if(index<0||index>=state.category_ids.GetCount())
+                return false;
+
+            int current=0;
+            for(const auto &item:state.category_ids)
+            {
+                if(current++==index)
+                {
+                    id=item.second;
+                    out=item.first;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         bool SetLogCategoryLevel(const LogCategoryId category_id,const LogLevel level)
         {
             LogFilterState &state=GetLogFilterState();

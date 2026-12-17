@@ -32,12 +32,9 @@ namespace hgl::logger
             uint64_t object_id = 0;
             uint32_t object_type_id = 0;
             uint32_t category_id = 0;
+            uint32_t file_id = 0;       ///< InternLogFileName 分配的文件名 ID（0=未知）
             uint32_t line = 0;
             LogLevel level = LogLevel::Info;
-            char category_name[kMaxNameBytes]{};
-            char thread_name[kMaxNameBytes]{};
-            char instance_name[kMaxNameBytes]{};
-            char file_name[kMaxNameBytes]{};
             char text[kMaxTextBytes]{};
             uint32_t text_length = 0;
             uint32_t text_truncated = 0;
@@ -76,4 +73,11 @@ namespace hgl::logger
 
     /// 仅查询已创建的全局环形接收器（不创建；CloseAllLog 跳过其生命周期管理）
     RingBufferLogger *PeekActiveLogRingBuffer();
+
+    /// 日志文件名驻留表：将源文件路径映射为稳定 uint32 ID（0 表示空/无效）。
+    /// 首次登记后热路径只做短锁查表，不分配内存；ID 供 RingBuffer/DebugBridge 紧凑传输。
+    uint32 LogInternFileName(const char *file_name);
+    bool GetLogFileNameById(uint32 id,AnsiString &out);
+    int  GetLogFileNameCount();
+    bool GetLogFileNameByIndex(int index,uint32 &id,AnsiString &out);
 }//namespace hgl::logger
