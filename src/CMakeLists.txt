@@ -46,6 +46,11 @@ SET(CMCORE_TYPE_DATACHAIN_FILES ${CMCORE_TYPE_INCLUDE_PATH}/BlockAllocator.h
                                 Type/BlockAllocator.cpp)
 SOURCE_GROUP("DataType\\BlockAllocator" FILES ${CMCORE_TYPE_DATACHAIN_FILES})
 
+## RangeAllocator 通用连续逻辑区间分配器
+SET(CMCORE_TYPE_RANGE_FILES ${CMCORE_TYPE_INCLUDE_PATH}/RangeAllocator.h
+                            Type/RangeAllocator.cpp)
+SOURCE_GROUP("DataType\\RangeAllocator" FILES ${CMCORE_TYPE_RANGE_FILES})
+
 ## ActiveManager 活跃管理器
 SET(CMCORE_TYPE_ACTIVEMANAGER_FILES ${CMCORE_TYPE_INCLUDE_PATH}/ActiveIDManager.h
                                     ${CMCORE_TYPE_INCLUDE_PATH}/ActiveMemoryBlockManager.h
@@ -410,6 +415,7 @@ add_cm_library(CMCore "CM" ${CMCORE_ROOT_INCLUDE_PATH}
                         ${CMCORE_TYPE_SMARTPTR_FILES}
                         ${CMCORE_TYPE_MEMORY_MGR_FILES}
                         ${CMCORE_TYPE_CONTAINER_FILES}
+                        ${CMCORE_TYPE_RANGE_FILES}
                         ${CMCORE_TYPE_MAP_FILES}
                         ${CMCORE_TYPE_BASIC_FILES}
                         ${CMCORE_TYPE_STRING_FILES}
