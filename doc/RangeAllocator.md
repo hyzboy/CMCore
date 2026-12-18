@@ -26,4 +26,4 @@
 - Vulkan 层的 `RangeAllocator.h` 兼容别名已移除；调用方直接包含 `<hgl/type/RangeAllocator.h>` 并使用 `hgl::RangeAllocator` / `hgl::RangeAllocation`，原 Vulkan 符号不再提供。
 - 旧的 `(offset,size)` 重载暂时保留，但只用于无身份需求的历史调用方，不防同址复用后的旧引用误释放。
 - 迁移保持容量、对齐、归还安全与生命周期契约，不保证相同请求序列的偏移与旧实现逐个一致。
-- `BlockPool` 公开的 `uint32` 块号仍不带世代；`BufferRangePool` 的 control token 与用途证据、`VertexDataManager` 的退休队列、`DeviceMemoryPool` 的设备对齐与映射策略继续留在各自上层。
+- `BlockPool` 公开的 `uint32` 块号仍不带世代；`BufferRangePool` 的 control token 与用途证据、`GeometryBufferPool` 的退休队列、`DeviceMemoryPool` 的设备对齐与映射策略继续留在各自上层。
