@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include<hgl/concurrency/PriorityTaskQueue.h>
 #include<hgl/sync/Atomic.h>
@@ -33,7 +33,9 @@ namespace hgl::io
         AllocationFailed,   ///< @brief CN: 无法分配文件缓冲区。 EN: The file buffer could not be allocated.
         ReadFailed,         ///< @brief CN: 文件读取失败或提前结束。 EN: The file read failed or ended prematurely.
         DeliveryRejected,   ///< @brief CN: 目标处理器拒绝接收结果。 EN: The destination handler rejected the result.
-        BufferTooSmall      ///< @brief CN: 外部目标缓冲容量小于文件长度。 EN: The external destination buffer is smaller than the file.
+        BufferTooSmall,
+        UnsupportedRange,
+        RangeOutOfBounds
     };
 
     /**
@@ -69,6 +71,16 @@ namespace hgl::io
 
         /** @brief CN: 读取至多 size 字节到 buffer；返回实际读取数，<=0 视为失败。EN: Read up to size bytes; <=0 means failure. */
         virtual int64 Read(uint8 *buffer,int64 size)=0;
+
+        /** @brief CN: 是否支持随机范围读取；默认不支持，调用方不得整读兜底。 */
+        virtual bool SupportsRange()const { return false; }
+
+        /** @brief CN: 从绝对 offset 读取至多 size 字节。返回实际读取数，<0 表示失败。 */
+        virtual int64 ReadRange(uint64 offset,uint8 *buffer,int64 size)
+        {
+            (void)offset; (void)buffer; (void)size;
+            return -1;
+        }
     };
 
     /**
@@ -97,6 +109,9 @@ namespace hgl::io
         atom_bool cancelled{false};
         void *dest_buffer=nullptr;                  ///< @brief CN: 外部目标缓冲起始地址；为空时读入内部 MemoryBlock。 EN: External destination buffer; null means load into the internal MemoryBlock.
         int64 dest_capacity=0;                      ///< @brief CN: 外部目标缓冲最大容量(字节)。 EN: Capacity in bytes of the external destination buffer.
+        bool range_enabled=false;
+        uint64 range_offset=0;
+        uint64 range_length=0;
 
     public:
 
@@ -113,6 +128,17 @@ namespace hgl::io
             :filename(path),target_id(destination),user_data(context)
         {
         }
+
+        /** @brief CN: 限定读取的绝对字节范围；长度必须大于 0。 */
+        void SetRange(uint64 offset,uint64 length)
+        {
+            range_enabled=true;
+            range_offset=offset;
+            range_length=length;
+        }
+        bool HasRange()const { return range_enabled; }
+        uint64 GetRangeOffset()const { return range_offset; }
+        uint64 GetRangeLength()const { return range_length; }
 
         void Cancel(){cancelled.store(true);} ///< @brief CN: 请求协作式取消；不会中断阻塞中的系统读取。 EN: Request cooperative cancellation; an active blocking read is not interrupted.
         bool IsCancelled()const{return cancelled.load();} ///< @brief CN: 查询是否已请求取消。 EN: Return whether cancellation has been requested.
@@ -277,6 +303,12 @@ namespace hgl::io
 
             const double read_start=GetUptimeSec();
 
+            if(request->HasRange())
+            {
+                ProcessRange(worker_index,request);
+                return;
+            }
+
             if(request->byte_source)
             {
                 ReadFromSource(worker_index,request,read_start);
@@ -348,6 +380,96 @@ namespace hgl::io
             }
 
             CompleteRead(worker_index,request,read_start,size);
+        }
+
+        void ProcessRange(uint worker_index,AsyncFileLoadRequest *request)
+        {
+            const uint64 offset=request->GetRangeOffset();
+            const uint64 length=request->GetRangeLength();
+            if(length==0 || offset>0x7fffffffffffffffULL || length>0x7fffffffffffffffULL)
+            {
+                Fail(worker_index,request,AsyncFileLoadError::RangeOutOfBounds);
+                return;
+            }
+            const double read_start=GetUptimeSec();
+            FileInputStream input;
+            AsyncFileByteSource *src=request->byte_source;
+            int64 total_size=-1;
+            if(src)
+            {
+                total_size=src->GetSize();
+                if(!src->SupportsRange())
+                {
+                    RecordReadDuration(read_start);
+                    Fail(worker_index,request,AsyncFileLoadError::UnsupportedRange);
+                    return;
+                }
+            }
+            else
+            {
+                if(!input.Open(request->filename))
+                {
+                    RecordReadDuration(read_start);
+                    Fail(worker_index,request,AsyncFileLoadError::OpenFailed);
+                    return;
+                }
+                total_size=input.GetSize();
+            }
+            if(total_size<0)
+            {
+                RecordReadDuration(read_start);
+                Fail(worker_index,request,AsyncFileLoadError::SizeUnavailable);
+                return;
+            }
+            if(offset>(uint64)total_size || length>(uint64)total_size-offset)
+            {
+                RecordReadDuration(read_start);
+                Fail(worker_index,request,AsyncFileLoadError::RangeOutOfBounds);
+                return;
+            }
+            request->ReleaseData();
+            uint8 *target=nullptr;
+            if(request->HasDestinationBuffer())
+            {
+                if(length>(uint64)request->dest_capacity)
+                {
+                    RecordReadDuration(read_start);
+                    Fail(worker_index,request,AsyncFileLoadError::BufferTooSmall);
+                    return;
+                }
+                target=static_cast<uint8 *>(request->dest_buffer);
+            }
+            else if(!request->data.Reserve((int64)length))
+            {
+                RecordReadDuration(read_start);
+                Fail(worker_index,request,AsyncFileLoadError::AllocationFailed);
+                return;
+            }
+            else
+                target=static_cast<uint8 *>(request->data.Get());
+            int64 done=0;
+            const int64 wanted=(int64)length;
+            while(done<wanted)
+            {
+                if(request->IsCancelled())
+                {
+                    RecordReadDuration(read_start);
+                    request->ReleaseData();
+                    handler->OnFileCancelled(worker_index,request);
+                    cancelled_count.fetch_add(1);
+                    return;
+                }
+                int64 got=src ? src->ReadRange(offset+(uint64)done,target+done,wanted-done)
+                              : input.Read((int64)(offset+(uint64)done),target+done,wanted-done);
+                if(got<=0)
+                {
+                    RecordReadDuration(read_start);
+                    Fail(worker_index,request,AsyncFileLoadError::ReadFailed);
+                    return;
+                }
+                done+=got;
+            }
+            CompleteRead(worker_index,request,read_start,wanted);
         }
 
         /** @brief CN: 从自定义字节源读完全部字节(在 IO worker 线程)。 EN: Read all bytes from a custom byte source on an IO worker. */
