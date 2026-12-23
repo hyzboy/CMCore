@@ -1,14 +1,14 @@
 # CMCore 平台层支持基线
 
-本文档记录平台层修复前的实际状态。除明确标为“已验证”的项目外，不应将源码存在、条件编译成功或 Windows 结果视为目标平台已通过。
+本文档记录平台层的支持基线、已验证范围与尚未验证的边界。除明确标为“已验证”的项目外，不应将源码存在、条件编译成功或 Windows 结果视为目标平台已通过。
 
 ## 验证环境
 
 | 环境 | 状态 |
 |---|---|
 | Windows x64 / MSVC | 可构建和运行 |
-| Linux | 当前开发机没有 WSL、Linux 容器或 Linux sysroot，无法执行真实构建和运行测试；可使用 Clang 交叉目标做有限的语法基线检查 |
-| Apple / Android | 当前没有对应工具链和运行环境，仅审查共享源码与 CMake 选源 |
+| Linux x64 / WSL openSUSE Tumbleweed | 已验证 CMake + Ninja Debug 配置与 `CMPlatform` / `CMCore` 构建；已安装 `libxcb-devel`、`xvfb-run`、`ninja`。验证范围为无显示启动失败、Xvfb 下的 XCB 窗口回归、关闭 XCB 的禁用构建与缺少 xcb 的配置失败。真桌面/窗口管理器、Vulkan surface 与输入法尚未验证 |
+| Apple / Android / BSD | 当前没有对应工具链和运行环境，仅审查共享源码与 CMake 选源；未构建或运行 |
 
 隔离测试约定：
 
@@ -17,7 +17,9 @@
 - 不移动或删除共享构建目录中的插件来制造“缺失”场景；使用隔离子进程和目录。
 - 可选依赖不可用时，必须区分构建禁用和运行时失败。
 
-## 功能与平台边界
+## 基线问题与平台边界（审查记录）
+
+下表记录初始审查发现及平台差异，不代表当前修复状态；Linux 已验证项见上一节。
 
 | 能力 | Windows | Linux | Apple / Android |
 |---|---|---|---|
@@ -27,7 +29,17 @@
 | 线程限时等待 | 已有实现 | HGL_OS_BSD 数值条件判断错误导致 Linux 限时等待路径失效，需要修复 | 共享 pthread 实现，未验证 |
 | 进程启动/等待 | 已有实现 | 父进程 fork 失败退出，waitpid 失败仍报告成功，需要修复 | 共享部分 UNIX 实现，未验证 |
 | 外部模块加载 | LoadLibraryW | 依赖 dlopen；需要显式链接和错误路径验证 | 共享 UNIX 实现，Apple 文件名与加载行为未验证 |
-| 原生窗口 | Win32 实现已存在 | XCB 实现存在事件循环和返回值/资源问题，需要作为可选后端处理 | 无完整原生后端验证 |
+| 原生窗口 | Win32 实现 | XCB 为显式可选后端；默认开启，缺少头文件或库时配置失败；`CMCORE_PLATFORM_ENABLE_XCB=OFF` 或 Apple/Android 使用禁用占位实现 | 无完整原生后端验证 |
+
+## XCB 窗口后端（已验证范围）
+
+仅记录在 WSL openSUSE Tumbleweed x64 / Xvfb 实测的行为，不把 Xvfb 结果等同于真实窗口管理器或桌面环境。
+
+- **构建选项**：Linux 非 Apple/Android 默认 `CMCORE_PLATFORM_ENABLE_XCB=ON`。找到 `xcb` 时构建并私下链接 XCB；找不到时在 CMake 配置阶段报错，提示安装 `libxcb` 开发文件或改用 `-DCMCORE_PLATFORM_ENABLE_XCB=OFF`。
+- **构建禁用**：`CMCORE_PLATFORM_ENABLE_XCB=OFF` 选中 `WindowDisabled` 占位实现；实测 `libCMPlatform.so` 无 XCB 动态依赖，初始化输出警告，`CreateRenderWindow` 返回空指针。这是能力禁用，不是运行时失败。
+- **启用但无显示服务**：`CreateRenderWindow` 返回对象，`Create` 失败并保持关闭、非可见、零尺寸、空原生句柄状态；重复 `Create`、`Update` 与 `Close` 安全失败。
+- **Xvfb 显示与事件**：创建、幂等关闭、销毁后重建、映射/取消映射、标题 `WM_NAME` / `_NET_WM_NAME`、ConfigureNotify 尺寸与同尺寸去重、焦点激活/失活、键盘映射（字母、数字、Shift/CapsLock、NumLock 小键盘数字、功能键）、鼠标按键/滚轮/移动、`_NET_WM_STATE_HIDDEN` 最小化状态、`WM_DELETE_WINDOW`、最小化/最大化 ClientMessage、DestroyNotify，以及通过 `Update`/`WaitMessage` 检测连接丢失并只产生一次关闭通知。
+- **尚未验证**：真实桌面与窗口管理器交互、Vulkan/XCB surface 集成、输入法/IME、多键盘布局、Wayland、Apple/Android/BSD 后端、地址检查器与长期压力测试。
 
 ## 依赖与归属现状
 
@@ -39,5 +51,5 @@
 ## 后续验收边界
 
 - Windows：构建并运行直接相关的平台、文件、线程和插件回归。
-- Linux：具备真实 Linux 构建环境后，执行 CMake 配置、构建和文件/线程/插件加载/路径测试；缺少显示服务时单独记录窗口运行未验证。
-- Apple / Android：记录共享改动的影响、缺口的源码位置及所需工具链；没有实际构建和运行前保持“待验证”。
+- Linux：已完成上述 Debug 配置、构建与限定范围的运行时验证；其余平台运行时路径与发布构建仍按各自任务验收；缺少显示服务时的启用后端失败及关闭后端的禁用行为分别记录，不用构建成功替代显示行为验证。
+- Apple / Android / BSD：记录共享改动的影响、缺口的源码位置及所需工具链；没有实际构建和运行前保持“待验证”。

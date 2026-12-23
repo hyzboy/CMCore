@@ -71,9 +71,11 @@ namespace hgl
         if(is_close)
             return(false);
 
-//        if(!active||is_min)
         if(is_min)
-            this->WaitMessage();
+        {
+            if(!WaitMessage()||is_close)
+                return(false);
+        }
 
         return(true);
     }
