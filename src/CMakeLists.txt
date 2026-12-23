@@ -410,6 +410,7 @@ SOURCE_GROUP("IO\\Hash" FILES ${CMCORE_HASH_IO_FILES})
 add_cm_library(CMCore "CM" ${CMCORE_ROOT_INCLUDE_PATH}
 #                        ${SYSTEM_INFO_SOURCE}
 
+                        ${CMCORE_ROOT_INCLUDE_PATH}/hgl/platform/Export.h
                         ${CMCORE_TYPE_INFO_FILES}
                         ${CMCORE_OBJECT_FILES}
                         ${CMCORE_TYPE_BITSARRAY_FILES}
