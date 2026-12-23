@@ -1,8 +1,9 @@
-﻿#include<hgl/time/TimeConst.h>
+﻿#include<hgl/platform/Platform.h>
+#include<hgl/time/TimeConst.h>
 
-#if HGL_OS == HGL_OS_WINDOWS
+#if HGL_OS == HGL_OS_Windows
 #include<WinSock2.h>
-#else defined(HGL_OS_BSD)
+#else
 #include<sys/time.h>
 #endif//
 

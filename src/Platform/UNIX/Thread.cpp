@@ -1,7 +1,7 @@
-﻿#include<hgl/thread/Thread.h>
+#include<hgl/thread/Thread.h>
 #include<hgl/thread/ThreadIdentity.h>
 #include<hgl/sync/CondVar.h>
-#include<hgl/log/LogInfo.h>
+#include<hgl/log/Log.h>
 #include<hgl/time/Time.h>
 #include<signal.h>
 #include<errno.h>
@@ -38,7 +38,7 @@ namespace hgl
         if(tp)
         {
             thread_lock.Unlock();
-            LOG_ERROR(OS_TEXT("Thread::Start() error,tp!=nullptr."));
+            GLogError(OS_TEXT("Thread::Start() error,tp!=nullptr."));
             return(false);
         }
 
@@ -60,7 +60,7 @@ namespace hgl
             thread_lock.Unlock();
 
             pthread_attr_destroy(&attr);
-            LOG_ERROR(OS_TEXT("Create Thread (pthread_create) failed.errno:")+OSString::valueOf(errno));
+            GLogError(OS_TEXT("Create Thread (pthread_create) failed.errno:")+OSString::numberOf(errno));
             return(false);
         }
 
@@ -76,7 +76,7 @@ namespace hgl
     {
         if(!tp)
         {
-            LOG_ERROR(OS_TEXT("Thread::IsCurThread() error,tp=nullptr."));
+            GLogError(OS_TEXT("Thread::IsCurThread() error,tp=nullptr."));
             return(true);
         }
 
@@ -161,7 +161,7 @@ namespace hgl
 #ifdef _DEBUG
 
         if(!completed)
-            LOG_INFO(U8_TEXT("pthread_timedjoin_np/pthread_join did not complete"));
+            GLogInfo(U8_TEXT("pthread_timedjoin_np/pthread_join did not complete"));
 #endif//_DEBUG
 
         if(completed)

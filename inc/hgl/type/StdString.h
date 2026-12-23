@@ -41,7 +41,8 @@ namespace hgl
 
     inline hgl::OSString ToOSString(const std::wstring &str)
     {
-        return hgl::to_u8(str.c_str(),str.size());
+        const hgl::U8String u8=hgl::to_u8(str.c_str(),(int)str.size());
+        return hgl::OSString(reinterpret_cast<const char *>(u8.c_str()),u8.Length());
     }
 
     inline std::string ToStdString(const hgl::OSString &str)
@@ -51,7 +52,7 @@ namespace hgl
 
     inline std::wstring ToStdWString(const OSString &str)
     {
-        hgl::WideString w_str=hgl::to_wide<sizeof(wchar_t)>(str);
+        const hgl::WideString w_str=hgl::to_wide<sizeof(wchar_t)>(str);
 
         return std::wstring(w_str.c_str(),w_str.Length());
     }

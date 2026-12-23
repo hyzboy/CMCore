@@ -10,7 +10,7 @@ namespace hgl
     {
         OSString work_path;
         OSString filename;
-        StringList<OSString> args;
+        OSStringList args;
 
         int pid;
 

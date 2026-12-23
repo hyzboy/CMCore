@@ -1,4 +1,5 @@
 ﻿#include <hgl/filesystem/FileSystem.h>
+#include <hgl/filesystem/EnumFile.h>
 #include <hgl/io/FileAccess.h>
 
 #include <sys/types.h>
@@ -104,10 +105,18 @@ namespace hgl
         {
             io::FileAccess fa;
 
+            size=0;
+
             if(!fa.OpenRead(filename))
                 return(nullptr);
 
             size=fa.GetSize();
+
+            if(size<0)
+            {
+                size=0;
+                return(nullptr);
+            }
 
             char *fb=new char[append_zero?size+1:size];
 
@@ -120,6 +129,7 @@ namespace hgl
             }
 
             delete[] fb;
+            size=0;
             return(nullptr);
         }
 
@@ -131,7 +141,7 @@ namespace hgl
         */
         int64 LoadFileToMemory(const OSString &filename,void **buf,bool append_zero)
         {
-            int64 size;
+            int64 size=0;
 
             *buf=LoadFileToMemory(filename,size,append_zero);
 
@@ -257,11 +267,70 @@ namespace hgl
         /**
         * 删除一个子目录,包含所有文件和子目录
         * @param dirname 目录名称
-        * @return 目录是否删除成功
         */
-    //     void DeleteTree(const OSString &dirname)
-    //     {
-    //     }
+        namespace
+        {
+            class DeleteTreeEnum:public EnumFile
+            {
+                bool success=true;
+
+            protected:
+
+                void ProcFile(EnumFileConfig *,FileInfo &fi) override
+                {
+                    if(!FileDelete(fi.fullname))
+                        success=false;
+                }
+
+                void ProcFolderEnd(EnumFileConfig *,EnumFileConfig *,FileInfo &fi) override
+                {
+                    if(!DeletePath(fi.fullname))
+                        success=false;
+                }
+
+            public:
+
+                bool Success()const
+                {
+                    return success;
+                }
+            };
+        }
+
+        void DeleteTree(const OSString &dirname)
+        {
+            if(dirname.IsEmpty())
+                return;
+
+            FileInfo fi;
+
+            if(!GetFileInfo(dirname.c_str(),fi))
+                return;
+
+#if HGL_OS != HGL_OS_Windows
+            if(fi.is_link)
+            {
+                FileDelete(dirname);
+                return;
+            }
+#endif//HGL_OS != HGL_OS_Windows
+
+            if(!fi.is_directory)
+            {
+                FileDelete(dirname);
+                return;
+            }
+
+            EnumFileConfig efc(dirname);
+            efc.proc_folder=true;
+            efc.proc_file=true;
+            efc.sub_folder=true;
+
+            DeleteTreeEnum deleter;
+
+            if(deleter.Enum(&efc)>=0&&deleter.Success())
+                DeletePath(dirname);
+        }
 
         /**
         * 读取文件的一部分到内存
@@ -274,7 +343,7 @@ namespace hgl
         */
         void *LoadFileToMemory(const OSString &filename,int64 offset,void *buf,int64 length)
         {
-            if(!filename||!*filename||length==0)
+            if(!filename||!*filename||offset<0||length<=0)
                 return(nullptr);
 
             io::FileAccess fs;
@@ -284,7 +353,7 @@ namespace hgl
 
             const int64 file_length=fs.GetSize();
 
-            if(offset+length>file_length)
+            if(length>file_length||offset>file_length-length)
             {
                 MLogWarning(FileSystem,OS_TEXT("读取文件<")+filename+OS_TEXT("><")+OSString::numberOf(offset)+OS_TEXT(",")+OSString::numberOf(length)+OS_TEXT(">超出了范围，文件长度为<")+OSString::numberOf(file_length));
                 return(nullptr);
@@ -301,7 +370,7 @@ namespace hgl
             {
                 MLogInfo(FileSystem,OS_TEXT("加载文件<")+filename+OS_TEXT("><")+OSString::numberOf(offset)+OS_TEXT(",")+OSString::numberOf(length)+OS_TEXT(">到缓冲区成功."));
 
-                return(buf);
+                return(fb);
             }
             else
             {

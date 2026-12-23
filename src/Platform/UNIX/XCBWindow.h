@@ -1,8 +1,7 @@
-﻿#pragma once
+#pragma once
 
 #include<hgl/platform/Window.h>
 #include<xcb/xcb.h>
-#include<xcb/xcb_atom.h>
 namespace hgl
 {
     class XCBWindow:public Window
@@ -18,11 +17,11 @@ namespace hgl
 
     public:
 
-        XCBWindow(const UTF8String &wn);
+        XCBWindow(const OSString &wn);
         ~XCBWindow();
 
         bool Create(uint w,uint h)override;
-        bool Create(uint,uint,uint)override{}
+        bool Create(uint,uint,uint)override{return(false);}
         void Close()override;
 
         xcb_connection_t *GetConnection(){return connection;}

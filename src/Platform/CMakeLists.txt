@@ -9,38 +9,34 @@ SET(CMCORE_PLATFORM_CPUINFO_HEADERS ${CMCORE_PLATFORM_INCLUDE_PATH}/CpuInfo.h
                                     ${CMCORE_PLATFORM_INCLUDE_PATH}/MemoryAffinity.h)
 
 IF(UNIX)
+    STRING(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" CMCORE_PLATFORM_ARCH_LOWER)
+    IF(CMCORE_PLATFORM_ARCH_LOWER MATCHES "^(x86_64|amd64|x64|x86|i[3-6]86)$")
+        SET(CMCORE_PLATFORM_CPU_ARCH "X86")
+ELSEIF(CMCORE_PLATFORM_ARCH_LOWER MATCHES "^(aarch64|arm64|armv.*|arm)$")
+        SET(CMCORE_PLATFORM_CPU_ARCH "ARM")
+    ELSE()
+    MESSAGE(FATAL_ERROR "Unsupported UNIX processor architecture '${CMAKE_SYSTEM_PROCESSOR}' for CMPlatform CPU/affinity sources")
+    ENDIF()
+
     # 根据处理器架构选择不同的CPU信息实现
     IF(APPLE)
-        IF(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|i386|i686|amd64")
-            SET(CMCORE_PLATFORM_CPUINFO_SOURCES     Apple/CpuInfo_X86.cpp)
-        ELSEIF(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|armv7|arm")
-            SET(CMCORE_PLATFORM_CPUINFO_SOURCES     Apple/CpuInfo_ARM.cpp)
-        ELSE()
-            SET(CMCORE_PLATFORM_CPUINFO_SOURCES     Apple/CpuInfo_X86.cpp)
-            message(WARNING "Unknown Apple processor architecture ${CMAKE_SYSTEM_PROCESSOR}, using X86 CPU info")
-        ENDIF()
+        SET(CMCORE_PLATFORM_CPUINFO_SOURCES     Apple/CpuInfo_${CMCORE_PLATFORM_CPU_ARCH}.cpp)
     ELSE()
-        IF(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|i386|i686|amd64")
-            SET(CMCORE_PLATFORM_CPUINFO_SOURCES     UNIX/CpuInfo_X86.cpp)
-        ELSEIF(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|armv7|arm")
-            SET(CMCORE_PLATFORM_CPUINFO_SOURCES     UNIX/CpuInfo_ARM.cpp)
-        ELSE()
-            SET(CMCORE_PLATFORM_CPUINFO_SOURCES     UNIX/CpuInfo_X86.cpp)
-            message(WARNING "Unknown processor architecture ${CMAKE_SYSTEM_PROCESSOR}, using X86 CPU info")
-        ENDIF()
+        SET(CMCORE_PLATFORM_CPUINFO_SOURCES     UNIX/CpuInfo_${CMCORE_PLATFORM_CPU_ARCH}.cpp)
     ENDIF()
 
     # CPU/Memory Affinity 亲合性支持
     SET(CMCORE_PLATFORM_AFFINITY_SOURCES    UNIX/CpuAffinity.cpp
                                             UNIX/MemoryAffinity.cpp)
 
-    SET(CMCORE_PLATFORM_MMAP_SOURCES        /MMapFile.cpp)
+    SET(CMCORE_PLATFORM_MMAP_SOURCES        Posix/MMapFile.cpp)
 
     SET(CMCORE_PLATFORM_FILE_SOURCES        UNIX/File.cpp
                                             UNIX/FileAccess.cpp
                                             UNIX/EnumFile.cpp)
 
-    SET(CMCORE_PLATFORM_THREAD_SOURCES      UNIX/CondVar.cpp
+    SET(CMCORE_PLATFORM_THREAD_SOURCES      UNIX/Time.cpp
+                                            UNIX/CondVar.cpp
                                             UNIX/RWLock.cpp
                                             UNIX/Thread.cpp
                                             UNIX/Mutex.cpp)
@@ -60,12 +56,13 @@ IF(UNIX)
                                                 UNIX/Semaphore.cpp)
 
         # Android ARM CPU Affinity support
-        IF(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|armv7|arm")
+        IF(CMCORE_PLATFORM_CPU_ARCH STREQUAL "ARM")
             SET(CMCORE_PLATFORM_AFFINITY_SOURCES ${CMCORE_PLATFORM_AFFINITY_SOURCES}
                                                 Android/CpuAffinityARM.cpp)
         ENDIF()
     ELSE()
         SET(CMCORE_PLATFORM_CHARSET_SOURCES     UNIX/Charset.cpp)
+        SET(CMCORE_PLATFORM_SYSTEMINFO_SOURCES  UNIX/SystemInfo.cpp)
         SET(CMCORE_PLATFORM_LOG_SOURCES         UNIX/LogConsole.cpp)
 
         IF(APPLE)
@@ -76,7 +73,7 @@ IF(UNIX)
                                                 Apple/ProgramPath.mm)
 
             # Apple ARM (iOS/macOS) CPU Affinity support
-            IF(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+            IF(CMCORE_PLATFORM_CPU_ARCH STREQUAL "ARM")
                 SET(CMCORE_PLATFORM_AFFINITY_SOURCES ${CMCORE_PLATFORM_AFFINITY_SOURCES}
                                                     Apple/CpuAffinityARM.cpp)
             ENDIF()
@@ -86,15 +83,13 @@ IF(UNIX)
 
             SET(CMCORE_PLATFORM_FILE_SOURCES    ${CMCORE_PLATFORM_FILE_SOURCES}
                                                 UNIX/ProgramPath.cpp)
-
-            SET(CMCORE_PLATFORM_WINDOW_SOURCES  UNIX/XCBWindow.cpp)
         ENDIF()
     ENDIF()
 
     SET(CMCORE_PLATFORM_PROCESS_SOURCES     UNIX/ProcessMutex.cpp
                                             UNIX/Process.cpp
-                                            UNIX/Pipe.cpp
-                                            UNIX/Fifo.cpp
+                                            Posix/Pipe.cpp
+                                            Posix/Fifo.cpp
 
                                             UNIX/Exit.cpp)
 
@@ -177,11 +172,13 @@ SOURCE_GROUP("Hardware\\CpuInfo\\Sources"       FILES ${CMCORE_PLATFORM_CPUINFO_
 SOURCE_GROUP("Hardware\\Affinity\\Sources"      FILES ${CMCORE_PLATFORM_AFFINITY_SOURCES})
 
 ## Android 安卓平台
-SET(CMCORE_PLATFORM_ANDROID_HEADERS ${CMCORE_ROOT_INCLUDE_PATH}/hgl/platform/Android.h)
-SET(CMCORE_PLATFORM_ANDROID_SOURCES Android/AndroidVersion.cpp)
+IF(ANDROID)
+    SET(CMCORE_PLATFORM_ANDROID_HEADERS ${CMCORE_ROOT_INCLUDE_PATH}/hgl/platform/Android.h)
+    SET(CMCORE_PLATFORM_ANDROID_SOURCES Android/AndroidVersion.cpp)
 
-SOURCE_GROUP("Android\\Headers" FILES ${CMCORE_PLATFORM_ANDROID_HEADERS})
-SOURCE_GROUP("Android\\Sources" FILES ${CMCORE_PLATFORM_ANDROID_SOURCES})
+    SOURCE_GROUP("Android\\Headers" FILES ${CMCORE_PLATFORM_ANDROID_HEADERS})
+    SOURCE_GROUP("Android\\Sources" FILES ${CMCORE_PLATFORM_ANDROID_SOURCES})
+ENDIF(ANDROID)
 
 OPTION(CM_PLATFORM_SOC OFF)
 
@@ -223,5 +220,41 @@ SET(CMCORE_PLATFORM_ALL_SOURCES ${CMCORE_PLATFORM_ALL_SOURCES}
 )
 
 add_cm_library(CMPlatform "CM" ${CMCORE_ROOT_INCLUDE_PATH} ${CMCORE_PLATFORM_ALL_SOURCES})
+
+IF(UNIX)
+    FIND_PACKAGE(Threads REQUIRED)
+    TARGET_LINK_LIBRARIES(CMPlatform PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+
+    IF(NOT APPLE AND NOT ANDROID)
+        OPTION(CMCORE_PLATFORM_ENABLE_XCB "Enable the optional XCB window backend on Linux" ON)
+        IF(CMCORE_PLATFORM_ENABLE_XCB)
+            FIND_PACKAGE(PkgConfig QUIET)
+            IF(PKG_CONFIG_FOUND)
+                PKG_CHECK_MODULES(XCB QUIET IMPORTED_TARGET xcb)
+            ENDIF()
+            IF(TARGET PkgConfig::XCB)
+                TARGET_LINK_LIBRARIES(CMPlatform PRIVATE PkgConfig::XCB)
+                TARGET_SOURCES(CMPlatform PRIVATE UNIX/XCBWindow.cpp)
+                TARGET_COMPILE_DEFINITIONS(CMPlatform PRIVATE CMCORE_PLATFORM_HAS_XCB=1)
+            ELSE()
+                MESSAGE(FATAL_ERROR "XCB window backend is enabled (CMCORE_PLATFORM_ENABLE_XCB=ON) but xcb was not found. Install libxcb development files or configure with -DCMCORE_PLATFORM_ENABLE_XCB=OFF.")
+            ENDIF()
+        ELSE()
+            MESSAGE(STATUS "CMCore: XCB window backend disabled")
+        ENDIF()
+    ENDIF()
+
+    FIND_PACKAGE(PkgConfig QUIET)
+    IF(PKG_CONFIG_FOUND)
+        PKG_CHECK_MODULES(NUMA QUIET IMPORTED_TARGET numa)
+    ENDIF()
+    IF(TARGET PkgConfig::NUMA)
+        TARGET_LINK_LIBRARIES(CMPlatform PRIVATE PkgConfig::NUMA)
+        TARGET_COMPILE_DEFINITIONS(CMPlatform PRIVATE HGL_PLATFORM_HAVE_NUMA=1)
+        MESSAGE(STATUS "CMCore: libnuma found, NUMA memory affinity enabled")
+    ELSE()
+        MESSAGE(STATUS "CMCore: libnuma not found, NUMA memory affinity disabled")
+    ENDIF()
+ENDIF(UNIX)
 
 target_link_libraries(CMCore PUBLIC CMPlatform)

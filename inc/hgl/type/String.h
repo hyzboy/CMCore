@@ -1031,11 +1031,18 @@ namespace hgl
 
         if (len <= 0) { str.Clear(); return 0; }
 
-        str.Resize(len);
+        str.Resize(len+1);
         va_start(args, format);
         len = hgl::vsprintf<T>(str.c_str(), len + 1, format, args);
         va_end(args);
 
+        if(len<=0)
+        {
+            str.Clear();
+            return 0;
+        }
+
+        str.Resize(len);
         return len;
     }
 
@@ -1045,12 +1052,36 @@ namespace hgl
     template<typename T>
     int StrFormat(String<char> &str,const T *format,...)
     {
+        if(!format || *format==0)
+        {
+            str.Clear();
+            return 0;
+        }
+
         va_list args;
-        va_start(args, format);
-        str=std::vformat(format,std::make_format_args(args));
+        va_start(args,format);
+        int len=hgl::vsprintf_length<T>(format,args);
         va_end(args);
 
-        return str.Length();
+        if(len<=0)
+        {
+            str.Clear();
+            return 0;
+        }
+
+        str.Resize(len+1);
+        va_start(args,format);
+        len=hgl::vsprintf<char>(str.c_str(),len+1,reinterpret_cast<const char *>(format),args);
+        va_end(args);
+
+        if(len<=0)
+        {
+            str.Clear();
+            return 0;
+        }
+
+        str.Resize(len);
+        return len;
     }
 
 } // namespace hgl

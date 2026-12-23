@@ -62,6 +62,10 @@ namespace hgl
                     intro   =plugin_interface->GetIntro();
                     return(true);
                 }
+
+                //初始化已成功返回接口，但接口不完整；若提供了关闭回调，仍须在卸载模块前成对调用
+                if(plugin_interface && plugin_interface->ClosePlugIn)
+                    plugin_interface->ClosePlugIn();
             }
 
             delete pi_module;

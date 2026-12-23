@@ -1,25 +1,36 @@
-﻿#include"XCBWindow.h"
+#include"XCBWindow.h"
 namespace hgl
 {
     bool XCBWindow::InitConnection()
     {
         int scr;
 
-        connection=xcb_connect(nullptr,&scr);
+        xcb_connection_t *conn=xcb_connect(nullptr,&scr);
 
-        if(!connection||xcb_connection_has_error(connection))
+        if(!conn||xcb_connection_has_error(conn))
+        {
+            if(conn)
+                xcb_disconnect(conn);
             return(false);
+        }
 
-        const xcb_setup_t *setup=xcb_get_setup(connection);
+        const xcb_setup_t *setup=xcb_get_setup(conn);
         xcb_screen_iterator_t iter=xcb_setup_roots_iterator(setup);
 
-        while(scr-->0)xcb_screen_next(&iter);
+        while(scr-->0&&iter.rem>0)xcb_screen_next(&iter);
 
+        if(!iter.data)
+        {
+            xcb_disconnect(conn);
+            return(false);
+        }
+
+        connection=conn;
         screen=iter.data;
         return(true);
     }
 
-    XCBWindow::XCBWindow(const UTF8String &wn):Window(wn)
+    XCBWindow::XCBWindow(const OSString &wn):Window(wn)
     {
         connection=nullptr;
         screen=nullptr;
@@ -28,6 +39,7 @@ namespace hgl
 
     XCBWindow::~XCBWindow()
     {
+        Close();
     }
 
     bool XCBWindow::Create(uint w,uint h)
@@ -55,6 +67,19 @@ namespace hgl
         xcb_intern_atom_cookie_t cookie2 = xcb_intern_atom(connection, 0, 16, "WM_DELETE_WINDOW");
         atom_wm_delete_window = xcb_intern_atom_reply(connection, cookie2, 0);
 
+        if(!reply||!atom_wm_delete_window)
+        {
+            free(reply);
+            free(atom_wm_delete_window);
+            atom_wm_delete_window=nullptr;
+            xcb_destroy_window(connection,window);
+            xcb_disconnect(connection);
+            connection=nullptr;
+            screen=nullptr;
+            window=0;
+            return(false);
+        }
+
         xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window, (*reply).atom, 4, 32, 1,
                             &(*atom_wm_delete_window).atom);
         free(reply);
@@ -74,14 +99,30 @@ namespace hgl
 
         xcb_generic_event_t *e;
         while ((e = xcb_wait_for_event(connection))) {
-            if ((e->response_type & ~0x80) == XCB_EXPOSE) break;
+            const bool exposed=((e->response_type & ~0x80) == XCB_EXPOSE);
+            free(e);
+            if (exposed) break;
         }
+
+        return(true);
     }
 
     void XCBWindow::Close()
     {
-        xcb_destroy_window(connection,window);
-        xcb_disconnect(connection);
+        free(atom_wm_delete_window);
+        atom_wm_delete_window=nullptr;
+
+        if(connection)
+        {
+            if(window)
+                xcb_destroy_window(connection,window);
+
+            xcb_disconnect(connection);
+        }
+
+        connection=nullptr;
+        screen=nullptr;
+        window=0;
     }
 
     void XCBWindow::SetCaption(const OSString &caption)
@@ -109,7 +150,7 @@ namespace hgl
         return(true);
     }
 
-    Window *CreateRenderWindow(const UTF8String &win_name)
+    Window *CreateRenderWindow(const OSString &win_name)
     {
         return(new XCBWindow(win_name));
     }

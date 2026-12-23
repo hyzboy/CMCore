@@ -1,5 +1,5 @@
 ﻿#include<hgl/io/FileAccess.h>
-#include<hgl/log/LogInfo.h>
+#include<hgl/log/Log.h>
 #include<unistd.h>
 #include<stdlib.h>
 #include<fcntl.h>
@@ -11,9 +11,9 @@ namespace hgl
     {
         bool FileAccess::CreateTemp()
         {
-            char template_filename[HGL_MAX_PATH]="/tmp/cm/XXXXXX";
+            char template_filename[HGL_MAX_PATH]="/tmp/hglXXXXXX";
 
-            fp=mkstemps(template_filename,HGL_MAX_PATH);
+            fp=mkstemp(template_filename);
 
             if(fp==-1)
                 return(false);
@@ -35,13 +35,13 @@ namespace hgl
             if(fom==FileOpenMode::ReadWrite    )fp=hgl_open64(fn,O_RDWR    );else
             if(fom==FileOpenMode::Append       )fp=hgl_open64(fn,O_APPEND  );else
             {
-                LOG_ERROR(OS_TEXT("UNIX,FileAccess,OpenFile(")+OSString(fn)+OS_TEXT(" mode error: "+OSString::valueOf(uint(fom))));
+                GLogError(OSString(OS_TEXT("UNIX,FileAccess,OpenFile("))+fn+OS_TEXT(") mode error: ")+OSString::numberOf(uint(fom)));
                 RETURN_ERROR(-1);
             }
 
             if(fp==-1)
             {
-                LOG_ERROR(OS_TEXT("UNIX,FileAccess,OpenFile(")+OSString(fn)+OS_TEXT(") open return error: "+OSString::valueOf(errno)));
+                GLogError(OSString(OS_TEXT("UNIX,FileAccess,OpenFile("))+fn+OS_TEXT(") open return error: ")+OSString::numberOf(errno));
             }
 
             return fp;

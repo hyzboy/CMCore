@@ -1,4 +1,4 @@
-﻿#include<hgl/proc/Proc.h>
+#include<hgl/proc/Proc.h>
 #include<hgl/filesystem/FileSystem.h>
 #include<unistd.h>
 #include<sys/wait.h>
@@ -40,7 +40,7 @@ namespace hgl
 
             char **argv=new char *[args.GetCount()+2];
 
-            argv[0]=filename;
+            argv[0]=filename.c_str();
             for(int i=0;i<args.GetCount();i++)
                 argv[i+1]=args[i].c_str();
             argv[args.GetCount()+1]=0;

@@ -98,20 +98,22 @@ namespace hgl
                     fi.is_file=false;
                     fi.is_directory=true;
 
-                    EnumFileConfig *sub_efc=CreateSubConfig(config,fi);
-
-                    if(sub_efc&&config->sub_folder)
+                    if(config->sub_folder)
                     {
-                        ProcFolderBegin(config,sub_efc,fi);
+                        EnumFileConfig *sub_efc=CreateSubConfig(config,fi);
 
-                        sub_count=this->Enum(sub_efc);
-                        if(sub_count>0)count+=sub_count;
+                        if(sub_efc)
+                        {
+                            ProcFolderBegin(config,sub_efc,fi);
+
+                            sub_count=this->Enum(sub_efc);
+                            if(sub_count>0)count+=sub_count;
+
+                            ProcFolderEnd(config,sub_efc,fi);
+
+                            delete sub_efc;
+                        }
                     }
-
-                    ProcFolderEnd(config,sub_efc,fi);
-
-                    if(sub_efc)
-                        delete sub_efc;
                 }
                 else
                 {

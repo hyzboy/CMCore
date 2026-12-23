@@ -1,34 +1,55 @@
-﻿#include<hgl/log/Logger.h>
+#include<hgl/log/Logger.h>
 #include<hgl/log/LogMessage.h>
-#include<hgl/CodePage.h>
-#include<hgl/sync/Mutex.h>
 #include<unistd.h>
-#include<pthread.h>
+#include<errno.h>
+#include<string.h>
 
-#ifdef LOG_INFO_TIME
-#include<hgl/Time.h>
-#endif//LOG_INFO_TIME
-
-namespace hgl
+namespace hgl::logger
 {
-    namespace logger
+    namespace
     {
-        constexpr uint LOG_BUF_SIZE=4096;
+        void WriteAll(int fd,const char *data,size_t size)
+        {
+            while(size>0)
+            {
+                const ssize_t written=write(fd,data,size);
+                if(written<0)
+                {
+                    if(errno==EINTR)continue;
+                    return;
+                }
+                if(written==0)return;
+                data+=written;
+                size-=size_t(written);
+            }
+        }
 
-        /**
-        * unix控制台日志插件接口
-        */
+        const char *GetAnsiColor(LogLevel level)
+        {
+            switch(level)
+            {
+                case LogLevel::Fatal:   return "\033[1;31m";
+                case LogLevel::Error:   return "\033[31m";
+                case LogLevel::Warning: return "\033[33m";
+                case LogLevel::Notice:  return "\033[32m";
+                case LogLevel::Info:    return "\033[36m";
+                case LogLevel::Debug:   return "\033[34m";
+                case LogLevel::Verbose:
+                default:                return "\033[37m";
+            }
+        }
+
         class LogUnixConsole:public Logger
         {
-#ifdef LOGINFO_THREAD_MUTEX
-            Mutex mutex;
-#endif//LOGINFO_THREAD_MUTEX
+            int fd=STDOUT_FILENO;
+            bool is_console=false;
 
         public:
 
             LogUnixConsole(LogLevel ll):Logger(ll)
             {
                 SetOutputterName(OS_TEXT("Console"));
+                is_console=(isatty(fd)==1);
             }
 
             bool Create(const OSString &)
@@ -36,63 +57,42 @@ namespace hgl
                 return(true);
             }
 
-            void Close(){}
+            ~LogUnixConsole()
+            {
+                Close();
+            }
+
+            void Close() override
+            {
+                fd=STDOUT_FILENO;
+                is_console=false;
+            }
 
             void Write(const LogMessage *msg) override
             {
-                if(!msg)
-                    return;
-
-            #ifdef LOGINFO_THREAD_MUTEX
-                mutex.Lock();
-            #endif//LOGINFO_THREAD_MUTEX
-
-                thread_local char log_buf[LOG_BUF_SIZE];
-                int pos=0;
-
-                #ifdef LOG_INFO_THREAD
-                {
-                    memcpy(log_buf+pos,"[Thread:",8); pos+=8;
-                    htos(log_buf+pos,LOG_BUF_SIZE-pos-2,pthread_self());
-                    pos+=static_cast<int>(hgl::strlen(log_buf+pos));
-                    log_buf[pos++]=']';
-                }
-                #endif//LOG_INFO_THREAD
-
-                #ifdef LOG_INFO_TIME
-                {
-                    memcpy(log_buf+pos,"[Time:",6); pos+=6;
-                    ftos(log_buf+pos,LOG_BUF_SIZE-pos-2,GetDoubleTime());
-                    pos+=static_cast<int>(hgl::strlen(log_buf+pos));
-                    log_buf[pos++]=']';
-                }
-                #endif//LOG_INFO_TIME
+                if(!msg)return;
 
                 const U8String line=FormatLogLineUtf8(*msg);
-                int copy_len=line.Length();
+                const int len=line.Length();
+                if(len<=0)return;
 
-                if(copy_len>int(LOG_BUF_SIZE-2-pos))
-                    copy_len=LOG_BUF_SIZE-2-pos;
+                const char *data=reinterpret_cast<const char *>(line.c_str());
 
-                if(copy_len>0)
-                {
-                    memcpy(log_buf+pos,line.c_str(),copy_len);
-                    pos+=copy_len;
-                }
+                if(is_console)
+                    WriteAll(fd,GetAnsiColor(msg->meta.level),strlen(GetAnsiColor(msg->meta.level)));
 
-                if(pos>0)
-                    write(STDOUT_FILENO,log_buf,pos);
+                WriteAll(fd,data,size_t(len));
 
-                write(STDOUT_FILENO,"\n",1);
-            #ifdef LOGINFO_THREAD_MUTEX
-                mutex.Unlock();
-            #endif//LOGINFO_THREAD_MUTEX
+                if(is_console)
+                    WriteAll(fd,"\033[0m",4);
+
+                WriteAll(fd,"\n",1);
             }
-        };//class LogInterface
+        };
+    }
 
-        Logger *CreateLoggerConsole(LogLevel ll)
-        {
-            return(new LogUnixConsole(ll));
-        }
-    }//logger
-}//namespace hgl
+    Logger *CreateLoggerConsole(LogLevel ll)
+    {
+        return(new LogUnixConsole(ll));
+    }
+}//namespace hgl::logger

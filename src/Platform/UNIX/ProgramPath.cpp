@@ -1,27 +1,57 @@
 ﻿#include<hgl/type/String.h>
 #include<unistd.h>
 #include<pwd.h>
-#include<unistd.h>
+#include<stdlib.h>
 
 namespace hgl
 {
     namespace filesystem
     {
+        static bool ReadCurrentProgramPath(os_char *path,const size_t path_size,int &out_len)
+        {
+            const ssize_t len=readlink("/proc/self/exe",path,path_size-1);
+
+            if(len<=0 || size_t(len)>=path_size)
+                return(false);
+
+            path[len]=0;
+            out_len=int(len);
+            return(true);
+        }
+
         bool GetLocalAppdataPath(OSString &result)
         {
+            const char *xdg_data_home=getenv("XDG_DATA_HOME");
+
+            if(xdg_data_home && xdg_data_home[0]=='/')
+            {
+                result=xdg_data_home;
+                return(true);
+            }
+
             struct passwd pwd;
-            struct passwd *result;
-            char *buf;
+            struct passwd *pw_result=nullptr;
+            char *buf=nullptr;
             size_t bufsize=sysconf(_SC_GETPW_R_SIZE_MAX);
 
-            if(bufsize==-1)
+            if(bufsize==size_t(-1) || bufsize==0)
                 bufsize=16384;
 
             buf=(char *)malloc(bufsize);
 
-            getpwuid_r(getuid(),&pwd,buf,bufsize,&result);
+            if(!buf)
+                return(false);
 
-            result=pwd.pw_dir;
+            const int rc=getpwuid_r(getuid(),&pwd,buf,bufsize,&pw_result);
+
+            if(rc!=0 || !pw_result || !pw_result->pw_dir || !pw_result->pw_dir[0])
+            {
+                free(buf);
+                return(false);
+            }
+
+            result=pw_result->pw_dir;
+            result += "/.local/share";
 
             free(buf);
             return(true);
@@ -32,19 +62,13 @@ namespace hgl
         */
         bool GetCurrentProgram(OSString &result)
         {
-            os_char *path=new os_char[HGL_MAX_PATH];
+            os_char path[HGL_MAX_PATH];
+            int len=0;
 
-            const int len=readlink("/proc/self/exe",path,HGL_MAX_PATH);
-
-            if(len<=0)
-            {
-                delete[] path;
+            if(!ReadCurrentProgramPath(path,HGL_MAX_PATH,len))
                 return(false);
-            }
 
-            path[len]=0;
-            result.Set(path,len,true);
-
+            result.fromString(path,len);
             return(true);
         }
 
@@ -53,25 +77,27 @@ namespace hgl
          */
         bool GetCurrentProgramPath(OSString &result)
         {
-            os_char *path=new os_char[HGL_MAX_PATH];
+            os_char path[HGL_MAX_PATH];
+            int len=0;
 
-            const int len=readlink("/proc/self/exe",path,HGL_MAX_PATH);
-
-            if(len<=0)
-            {
-                delete[] path;
+            if(!ReadCurrentProgramPath(path,HGL_MAX_PATH,len))
                 return(false);
+
+            int slash=len-1;
+
+            while(slash>=0 && path[slash]!=HGL_DIRECTORY_SEPARATOR)
+                --slash;
+
+            if(slash<0)
+                return(false);
+
+            if(slash==0)
+            {
+                result=OS_TEXT("/");
+                return(true);
             }
 
-            os_char *right=hgl::strrchr(path,len,HGL_DIRECTORY_SEPARATOR);
-
-            if(right)
-                *right=0;
-            else
-                path[len]=0;
-
-            result.Set(path,len,true);
-
+            result.fromString(path,slash);
             return(true);
         }
     }//namespace filesystem

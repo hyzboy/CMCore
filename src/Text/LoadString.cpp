@@ -1,13 +1,197 @@
 ﻿#include<hgl/io/LoadString.h>
 #include<hgl/filesystem/FileSystem.h>
+#include<hgl/Endian.h>
+#include<limits.h>
 #include<string>
 namespace hgl
 {
     namespace
     {
+        inline uint16 ReadU16(const uint8 *p,const bool little_endian)
+        {
+            return little_endian?(uint16(p[0])|(uint16(p[1])<<8))
+                                 :(uint16(p[1])|(uint16(p[0])<<8));
+        }
+
+        inline uint32 ReadU32(const uint8 *p,const bool little_endian)
+        {
+            if(little_endian)
+                return uint32(p[0])|(uint32(p[1])<<8)|(uint32(p[2])<<16)|(uint32(p[3])<<24);
+
+            return uint32(p[3])|(uint32(p[2])<<8)|(uint32(p[1])<<16)|(uint32(p[0])<<24);
+        }
+
+        inline uint32 SanitizeCodePoint(uint32 cp)
+        {
+            if(cp>0x10FFFF||(cp>=0xD800&&cp<=0xDFFF))
+                return 0xFFFD;
+
+            return cp;
+        }
+
+        inline int EncodeUTF8(uint32 cp,u8char *out)
+        {
+            cp=SanitizeCodePoint(cp);
+
+            if(cp<=0x7F)
+            {
+                out[0]=u8char(cp);
+                return 1;
+            }
+
+            if(cp<=0x7FF)
+            {
+                out[0]=u8char(0xC0|(cp>>6));
+                out[1]=u8char(0x80|(cp&0x3F));
+                return 2;
+            }
+
+            if(cp<=0xFFFF)
+            {
+                out[0]=u8char(0xE0|(cp>>12));
+                out[1]=u8char(0x80|((cp>>6)&0x3F));
+                out[2]=u8char(0x80|(cp&0x3F));
+                return 3;
+            }
+
+            out[0]=u8char(0xF0|(cp>>18));
+            out[1]=u8char(0x80|((cp>>12)&0x3F));
+            out[2]=u8char(0x80|((cp>>6)&0x3F));
+            out[3]=u8char(0x80|(cp&0x3F));
+            return 4;
+        }
+
+        inline int EncodeUTF16(uint32 cp,u16char *out)
+        {
+            cp=SanitizeCodePoint(cp);
+
+            if(cp<=0xFFFF)
+            {
+                out[0]=u16char(cp);
+                return 1;
+            }
+
+            cp-=0x10000;
+            out[0]=u16char(0xD800|(cp>>10));
+            out[1]=u16char(0xDC00|(cp&0x3FF));
+            return 2;
+        }
+
+        template<typename CH>
+        inline int DecodeUTF16(const uint8 *data,const int byte_count,const bool little_endian,CH *out)
+        {
+            const int unit_count=byte_count>>1;
+            int out_count=0;
+
+            for(int i=0;i<unit_count;i++)
+            {
+                uint32 cp=ReadU16(data+i*2,little_endian);
+
+                if(cp>=0xD800&&cp<=0xDBFF)
+                {
+                    if(i+1<unit_count)
+                    {
+                        const uint32 low=ReadU16(data+(i+1)*2,little_endian);
+
+                        if(low>=0xDC00&&low<=0xDFFF)
+                        {
+                            cp=0x10000+((cp-0xD800)<<10)+(low-0xDC00);
+                            ++i;
+                        }
+                    }
+                }
+
+                if constexpr(sizeof(CH)==sizeof(u8char))
+                    out_count+=EncodeUTF8(cp,out+out_count);
+                else
+                    out_count+=EncodeUTF16(cp,out+out_count);
+            }
+
+            return out_count;
+        }
+
+        template<typename CH>
+        inline int DecodeUTF32(const uint8 *data,const int byte_count,const bool little_endian,CH *out)
+        {
+            const int unit_count=byte_count>>2;
+            int out_count=0;
+
+            for(int i=0;i<unit_count;i++)
+            {
+                const uint32 cp=ReadU32(data+i*4,little_endian);
+
+                if constexpr(sizeof(CH)==sizeof(u8char))
+                    out_count+=EncodeUTF8(cp,out+out_count);
+                else
+                    out_count+=EncodeUTF16(cp,out+out_count);
+            }
+
+            return out_count;
+        }
+
+        template<typename CH>
+        inline int DecodeUTF16ToBuffer(const uint8 *data,const int byte_count,const bool little_endian,CH *&out)
+        {
+            const int unit_count=byte_count>>1;
+
+            out=nullptr;
+            if(unit_count<=0)
+                return 0;
+
+            if constexpr(sizeof(CH)==sizeof(u8char))
+            {
+                if(unit_count>INT_MAX/3)
+                    return -1;
+
+                out=new u8char[size_t(unit_count)*3+1];
+                const int count=DecodeUTF16<u8char>(data,byte_count,little_endian,out);
+                out[count]=0;
+                return count;
+            }
+            else
+            {
+                out=new u16char[size_t(unit_count)+1];
+                const int count=DecodeUTF16<u16char>(data,byte_count,little_endian,out);
+                out[count]=0;
+                return count;
+            }
+        }
+
+        template<typename CH>
+        inline int DecodeUTF32ToBuffer(const uint8 *data,const int byte_count,const bool little_endian,CH *&out)
+        {
+            const int unit_count=byte_count>>2;
+
+            out=nullptr;
+            if(unit_count<=0)
+                return 0;
+
+            if constexpr(sizeof(CH)==sizeof(u8char))
+            {
+                if(unit_count>INT_MAX/4)
+                    return -1;
+
+                out=new u8char[size_t(unit_count)*4+1];
+                const int count=DecodeUTF32<u8char>(data,byte_count,little_endian,out);
+                out[count]=0;
+                return count;
+            }
+            else
+            {
+                if(unit_count>INT_MAX/2)
+                    return -1;
+
+                out=new u16char[size_t(unit_count)*2+1];
+                const int count=DecodeUTF32<u16char>(data,byte_count,little_endian,out);
+                out[count]=0;
+                return count;
+            }
+        }
+
         template<typename CH> struct MakeString
         {
             virtual void set(CH *str,const int count)=0;
+            virtual void clear()=0;
         };
 
         template<typename CH,typename STR> struct MakeStringImpl:public MakeString<CH>
@@ -23,6 +207,11 @@ namespace hgl
             {
                 hgl_string->fromString(str,count);
             }
+
+            void clear() override
+            {
+                hgl_string->Clear();
+            }
         };
 
         template<typename CH,typename STR> struct MakeStringSTD:public MakeString<CH>
@@ -37,6 +226,11 @@ namespace hgl
             void set(CH *str,const int count) override
             {
                 std_string->assign(str,count);
+            }
+
+            void clear() override
+            {
+                std_string->clear();
             }
         };
 
@@ -56,78 +250,77 @@ namespace hgl
      */
     int LoadStringFromText(MakeString<u8char> *make_string,const void *source_data,const int size,const CharSet &cs)
     {
-        if(!make_string||!source_data||size<=0)
+        if(!make_string)
             return 0;
 
-        u8char *str=nullptr;
-        int char_count=0;
+        make_string->clear();
+
+        if(!source_data||size<=0)
+            return 0;
 
         const uint8 *data=(const uint8 *)source_data;
 
         if(size>=3&&data[0]==0xEF&&data[1]==0xBB&&data[2]==0xBF)            //utf8
         {
             make_string->set((u8char *)(data+3),size-3);
-            char_count=size-3;
+            return size-3;
+        }
+
+        int bom_size=0;
+        bool is_utf32=false;
+        bool little_endian=false;
+
+        if(size>=4&&data[0]==0xFF&&data[1]==0xFE&&data[2]==0&&data[3]==0)
+        {
+            bom_size=4;
+            is_utf32=true;
+            little_endian=true;
         }
         else
+        if(size>=4&&data[0]==0&&data[1]==0&&data[2]==0xFE&&data[3]==0xFF)
         {
-            if(size>=2)
-            {
-                int u16_count;
-
-                if(data[0]==0xFF&&data[1]==0xFE)                                //LE
-                {
-                    if(size>=4&&data[2]==0&&data[3]==0)                         //utf32-le
-                    {
-                        u16_count=(size-4)>>2;
-                        u16char *u16str=new u16char[u16_count];
-
-                        LittleToCurrentEndian(u16str,(uint32 *)(data+4),u16_count);
-
-                        str=u16_to_u8(u16str,u16_count,char_count);
-                        delete[] u16str;
-                    }
-                    else                                                        //utf16-le
-                    {
-                        u16_count=(size-2)>>1;
-                        LittleToCurrentEndian((u16char *)(data+2),u16_count);
-                        str=u16_to_u8((u16char *)(data+2),u16_count,char_count);
-                    }
-                }
-                else
-                if(data[0]==0&&data[1]==0&&data[2]==0xFE&&data[3]==0xFF)        //utf32-be
-                {
-                    u16_count=(size-4)>>2;
-                    u16char *u16str=new u16char[u16_count];
-
-                    BigToCurrentEndian(u16str,(uint32 *)(data+4),u16_count);
-
-                    str=u16_to_u8(u16str,u16_count,char_count);
-                    delete[] u16str;
-                }
-                else
-                if(data[0]==0xFE&&data[1]==0xFF)                                //utf16-be
-                {
-                    u16_count=(size-2)>>1;
-                    BigToCurrentEndian((u16char *)(data+2),u16_count);
-                    str=u16_to_u8((u16char *)(data+2),u16_count,char_count);
-                }
-            }
-
-            if(!str)
-#ifdef __ANDROID__
-            {
-                delete[] data;
-                return 0;
-            }
-#else
-                char_count=to_utf8(cs,&str,(char *)data,size);
-#endif//
-
-            make_string->set(str,char_count);
-            delete[] str;
+            bom_size=4;
+            is_utf32=true;
+            little_endian=false;
+        }
+        else
+        if(size>=2&&data[0]==0xFF&&data[1]==0xFE)
+        {
+            bom_size=2;
+            little_endian=true;
+        }
+        else
+        if(size>=2&&data[0]==0xFE&&data[1]==0xFF)
+        {
+            bom_size=2;
+            little_endian=false;
         }
 
+        if(bom_size>0)
+        {
+            u8char *str=nullptr;
+            const int count=is_utf32?DecodeUTF32ToBuffer<u8char>(data+bom_size,size-bom_size,little_endian,str)
+                                    :DecodeUTF16ToBuffer<u8char>(data+bom_size,size-bom_size,little_endian,str);
+
+            if(count<0)
+                return 0;
+
+            make_string->set(str,count);
+            delete[] str;
+            return count;
+        }
+
+        u8char *str=nullptr;
+        const int char_count=to_utf8(cs,&str,(char *)data,size);
+
+        if(char_count<=0||!str)
+        {
+            delete[] str;
+            return 0;
+        }
+
+        make_string->set(str,char_count);
+        delete[] str;
         return char_count;
     }
 
@@ -136,79 +329,53 @@ namespace hgl
      */
     int LoadStringFromText(MakeString<u16char> *make_string,const void *source_data,const int size,const CharSet &cs)
     {
-        if(!make_string||!source_data||size<=0)
-            return(0);
+        if(!make_string)
+            return 0;
+
+        make_string->clear();
+
+        if(!source_data||size<=0)
+            return 0;
 
         const uint8 *data=(const uint8 *)source_data;
         u16char *str=nullptr;
-
         int char_count=0;
 
-        if(size>=2)
-        {
-            if(data[0]==0xFF&&data[1]==0xFE)                                //LE
-            {
-                if(size>=4&&data[2]==0&&data[3]==0)                         //utf32-le
-                {
-                    str=(u16char *)data;        //32->16使用原缓冲区覆盖
-                    char_count=(size-4)>>2;
-                    LittleToCurrentEndian(str,(uint32 *)(data+4),char_count);
-                }
-                else                                                        //utf16-le
-                {
-                    str=(u16char *)(data+2);
-                    char_count=(size-2)>>1;
-                    LittleToCurrentEndian(str,char_count);
-                }
-            }
-            else
-            if(data[0]==0&&data[1]==0&&data[2]==0xFE&&data[3]==0xFF)        //utf32-be
-            {
-                str=(u16char *)data;            ////32->16使用原缓冲区覆盖
-                char_count=(size-4)>>2;
-                BigToCurrentEndian(str,(uint32 *)(data+4),char_count);
-            }
-            else
-            if(data[0]==0xFE&&data[1]==0xFF)                                //utf16-be
-            {
-                str=(u16char *)(data+2);
-                char_count=(size-2)>>1;
-                BigToCurrentEndian(str,char_count);
-            }
-        }
-
-        if((uchar *)str>=data&&(uchar *)str<=data+size)                      //如果str的地址在data的范围内
-        {
-            make_string->set(str,char_count);
-        }
+        if(size>=4&&data[0]==0xFF&&data[1]==0xFE&&data[2]==0&&data[3]==0)
+            char_count=DecodeUTF32ToBuffer<u16char>(data+4,size-4,true,str);
+        else
+        if(size>=4&&data[0]==0&&data[1]==0&&data[2]==0xFE&&data[3]==0xFF)
+            char_count=DecodeUTF32ToBuffer<u16char>(data+4,size-4,false,str);
+        else
+        if(size>=2&&data[0]==0xFF&&data[1]==0xFE)
+            char_count=DecodeUTF16ToBuffer<u16char>(data+2,size-2,true,str);
+        else
+        if(size>=2&&data[0]==0xFE&&data[1]==0xFF)
+            char_count=DecodeUTF16ToBuffer<u16char>(data+2,size-2,false,str);
+        else
+        if(size>=3&&data[0]==0xEF&&data[1]==0xBB&&data[2]==0xBF)
+            str=u8_to_u16((u8char *)(data+3),size-3,char_count);
+        else
+        if(cs==UTF8CharSet)
+            str=u8_to_u16((u8char *)data,size,char_count);
+        else
+        if(cs==UTF16BECharSet||cs==UTF16LECharSet)
+            char_count=DecodeUTF16ToBuffer<u16char>(data,size,cs==UTF16LECharSet,str);
         else
         {
-            if(size>=3&&data[0]==0xEF&&data[1]==0xBB&&data[2]==0xBF)        //utf8
-                str=u8_to_u16((u8char *)(data+3),size-3,char_count);
-            else
-            if(cs==UTF8CharSet)
-                str=u8_to_u16((u8char *)data,size,char_count);
-            else
-            if(cs==UTF16BECharSet||cs==UTF16LECharSet)
+            char_count=to_utf16(cs,&str,(char *)data,size);
+            if(char_count<=0||!str)
             {
-                str=(u16char *)data;
-                char_count=size>>1;
-            }
-            else
-            {
-#ifdef __ANDROID__
-                delete[] data;
+                delete[] str;
                 return 0;
             }
-#else
-                char_count=to_utf16(cs,&str,(char *)data,size);
-#endif//
-            }
-
-            make_string->set(str,char_count);
-            delete[] str;
         }
 
+        if(char_count<0)
+            return 0;
+
+        make_string->set(str,char_count);
+        delete[] str;
         return char_count;
     }
 
@@ -229,14 +396,27 @@ namespace hgl
     template<typename T>
     int LoadStringFromTextFile(MakeString<T> *make_string,const OSString &filename,const CharSet &cs)
     {
-        uchar *data;
+        uchar *data=nullptr;
 
-        const int size=filesystem::LoadFileToMemory(filename,(void **)&data);
+        const int size=(int)filesystem::LoadFileToMemory(filename,(void **)&data);
+
+        if(!data)
+        {
+            make_string->clear();
+            return(-1);
+        }
 
         if(size<=0)
-            return size;
+        {
+            delete[] data;
+            make_string->clear();
+            return(0);
+        }
 
-        return LoadStringFromText(make_string,data,size,cs);
+        const int result=LoadStringFromText(make_string,data,size,cs);
+
+        delete[] data;
+        return result;
     }
 
     int LoadStringFromTextFile(U8String &str,const OSString &filename,const CharSet &cs)
@@ -255,16 +435,39 @@ namespace hgl
 
     int LoadStringFromTextFile(std::string &str,const OSString &filename,const CharSet &cs)
     {
-        MakeStdString make_string(&str);
+        U8String text;
 
-        return LoadStringFromTextFile<u8char>((MakeU8String *)&make_string,filename,cs);
+        const int result=LoadStringFromTextFile(text,filename,cs);
+
+        if(result>0)
+            str.assign(reinterpret_cast<const char *>(text.c_str()),text.Length());
+        else
+            str.clear();
+
+        return result;
     }
 
     int LoadStringFromTextFile(std::wstring &str,const OSString &filename,const CharSet &cs)
     {
-        MakeStdWString make_string(&str);
+        U16String text;
 
-        return LoadStringFromTextFile<wchar_t>(&make_string,filename,cs);
+        const int result=LoadStringFromTextFile(text,filename,cs);
+
+        if(result<=0)
+        {
+            str.clear();
+            return result;
+        }
+
+#if HGL_OS == HGL_OS_Windows
+        str.assign(text.c_str(),text.Length());
+#else
+        const U8String u8=to_u8(text.c_str(),text.Length());
+        const WideString ws=to_wide<sizeof(wchar_t)>(ToOSString(u8));
+        str.assign(ws.c_str(),ws.Length());
+#endif//
+
+        return (int)str.length();
     }
 
 }//namespace hgl

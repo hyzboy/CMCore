@@ -1,9 +1,20 @@
 ﻿#include<hgl/platform/SystemInfo.h>
 #include<hgl/filesystem/FileSystem.h>
+#include<string.h>
 #include<shlobj.h>
 
 namespace hgl
 {
+    MemInfo::MemInfo()
+    {
+        memset(this,0,sizeof(MemInfo));
+    }
+
+    SystemInfo::SystemInfo()
+    {
+        memset(os_name,0,sizeof(os_name));
+    }
+
     bool GetTempPath(WideString &temp_path,unsigned long s)
     {
         HKEY hKey;

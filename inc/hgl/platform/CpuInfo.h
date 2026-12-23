@@ -1,8 +1,10 @@
 ﻿#pragma once
 
-#if defined(_M_AMD64) || defined(_M_X64) || defined(_M_IX86)
+#include <hgl/CoreType.h>
+
+#if defined(_M_AMD64) || defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
 #   include <hgl/platform/CpuX86Features.h>
-#elif defined(_M_ARM) || defined(_M_ARM64)
+#elif defined(_M_ARM) || defined(_M_ARM64) || defined(__aarch64__) || defined(__arm__)
 #   include <hgl/platform/CpuARMFeatures.h>
 #endif
 

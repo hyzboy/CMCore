@@ -1,121 +1,87 @@
-﻿#include<hgl/platform/SystemInfo.h>
-#include<hgl/platform/ConsoleSystemInitInfo.h>
+#include<hgl/platform/SystemInfo.h>
 #include<hgl/filesystem/FileSystem.h>
-#include<pwd.h>
+#include<string.h>
 #include<unistd.h>
-#include<signal.h>
-#include<sys/resource.h>
+#include<pwd.h>
+#include<stdlib.h>
+#include<sys/stat.h>
 
 namespace hgl
 {
-    using namespace filesystem;
-
-    bool GetCMGDKPath(OSString &cmgdk_path)
+    MemInfo::MemInfo()
     {
-        constexpr char path_list[][18]=
-        {
-            "/usr/share/cmgdk",
-            "/usr/local/cmgdk"
-        };
-
-        char home_path[HGL_MAX_PATH];
-
-        struct passwd *pwd=getpwuid(getuid());
-
-        memset(home_path,0,sizeof(home_path));
-
-        strcpy(home_path,HGL_MAX_PATH,pwd->pw_dir);
-        strcat(home_path,HGL_MAX_PATH,"/cmgdk",6);
-
-        if(IsDirectory(home_path))
-        {
-            cmgdk_path=home_path;
-            return(true);
-        }
-
-        for(int i=0;i<sizeof(path_list)/sizeof(path_list[0]);i++)
-        {
-            if(IsDirectory(path_list[i]))
-            {
-                cmgdk_path=path_list[i];
-                return(true);
-            }
-        }
-
-        return(false);
+        memset(this,0,sizeof(MemInfo));
     }
 
-    void GetOSPath(CMGDKPATH &cp)
+    SystemInfo::SystemInfo()
     {
-        cp.os           =OS_TEXT("/");
-        cp.osfont       =OS_TEXT("/usr/share/fonts");
+        memset(os_name,0,sizeof(os_name));
+    }
 
-#if HGL_CPU == HGL_CPU_X86_64
-        cp.library      =OS_TEXT("/usr/lib64");
-#else
-        cp.library      =OS_TEXT("/usr/lib");
-#endif//HGL_CPU == HGL_CPU_X86_64
-
-        cp.common_data  =OS_TEXT("/usr/share");
-        cp.local_data   =OS_TEXT("/usr/local");
-
-        cp.temp         =OS_TEXT("/tmp");
-
+    namespace
+    {
+        bool ReadHomePath(OSString &result)
         {
             struct passwd pwd;
-            struct passwd *result;
-            char *buf;
+            struct passwd *pw_result=nullptr;
             size_t bufsize=sysconf(_SC_GETPW_R_SIZE_MAX);
 
-            if(bufsize==-1)
+            if(bufsize==size_t(-1) || bufsize==0)
                 bufsize=16384;
 
-            buf=(char *)malloc(bufsize);
+            char *buf=(char *)malloc(bufsize);
+            if(!buf)return(false);
 
-            getpwuid_r(getuid(),&pwd,buf,bufsize,&result);
+            const int rc=getpwuid_r(getuid(),&pwd,buf,bufsize,&pw_result);
+            const bool ok=(rc==0 && pw_result && pw_result->pw_dir && pw_result->pw_dir[0]);
 
-            cp.mydata       =pwd.pw_dir;
+            if(ok)
+                result=pw_result->pw_dir;
 
             free(buf);
+            return(ok);
         }
-
-        cp.myprogram    =cp.mydata+OS_TEXT("/bin");
-        cp.mydesktop    =cp.mydata+OS_TEXT("/Desktop");
     }
 
-    bool SetLimit(int resource,int count)
+    void GetOSPath(SystemPath &cp)
     {
-        struct rlimit64 rl;
+        filesystem::GetCurrentPath(cp.work);
+        filesystem::GetCurrentProgramPath(cp.cur_app);
 
-        getrlimit64(resource,&rl);
+        cp.os=OS_TEXT("/");
+        cp.osfont=OS_TEXT("/usr/share/fonts");
 
-        if(count<=rl.rlim_cur)
-            return(true);
-
-        if(count>rl.rlim_max)
-            rl.rlim_cur=rl.rlim_max;
+        struct stat st;
+        if(stat("/usr/lib64",&st)==0 && S_ISDIR(st.st_mode))
+            cp.library=OS_TEXT("/usr/lib64");
         else
-            rl.rlim_cur=count;
+            cp.library=OS_TEXT("/usr/lib");
 
-        if(setrlimit64(resource,&rl))
+        cp.common_data=OS_TEXT("/usr/share");
+        cp.local_data=OS_TEXT("/usr/local");
+
+        const char *tmp=getenv("TMPDIR");
+        cp.temp=(tmp && tmp[0]=='/')?tmp:"/tmp";
+
+        if(!filesystem::GetLocalAppdataPath(cp.mydata))
         {
-            LOG_ERROR(OS_TEXT("Set resource ")+OSString(resource)+OS_TEXT(" maximum value to ")+OSString((uint64)(rl.rlim_cur))+OS_TEXT(" failed."));
-            return(false);
+            OSString home;
+            if(ReadHomePath(home))
+                cp.mydata=home+OS_TEXT("/.local/share");
         }
 
-        return(true);
+        OSString home;
+        if(ReadHomePath(home))
+        {
+            cp.myprogram=home+OS_TEXT("/bin");
+            cp.mydesktop=home+OS_TEXT("/Desktop");
+        }
+
+        cp.desktop=OS_TEXT("/usr/share/desktop-directories");
     }
 
-    bool InitOSupport(ConsoleSystemInitInfo *sii)
+    bool InitOSupport()
     {
-        if(sii->sig.pipe==false)
-        {
-            signal(SIGPIPE,SIG_IGN);            //屏蔽管道信号,一般send/recv一个断开的Socket会触发此信号，导致进程退出
-        }
-
-        if(!SetLimit(RLIMIT_NOFILE,sii->max_open_files))
-            return(false);
-
         return(true);
     }
 }//namespace hgl

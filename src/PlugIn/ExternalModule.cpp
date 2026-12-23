@@ -54,10 +54,14 @@ namespace hgl
 
             if(func)return(func);
 
+            const std::size_t name_length=strlen(name);
+            if(name_length+1>=HGL_MAX_PATH)
+                return(nullptr);
+
             char _name[HGL_MAX_PATH];
 
             _name[0]='_';
-            strcpy(_name+1,HGL_MAX_PATH-1,name);
+            memcpy(_name+1,name,name_length+1);
 
             func=(void*)pi_get(fp,_name);
 
