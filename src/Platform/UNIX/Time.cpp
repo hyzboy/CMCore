@@ -1,5 +1,6 @@
 #include<time.h>
 #include<math.h>
+#include<string.h>
 #include<hgl/CoreType.h>
 
 namespace hgl
@@ -13,7 +14,15 @@ namespace hgl
 
         clock_gettime(CLOCK_REALTIME,&now);
 
-        if(!(t>0.0)||!isfinite(t))
+        // CN: 不能依赖 isfinite：本库以有限数学模式编译，可能被优化为恒真。
+        // EN: Do not rely on isfinite here: the library is built with finite-math
+        //     assumptions, under which it may be optimized to true.
+        static_assert(sizeof(double)==8&&sizeof(uint64)==8,"GetWaitTime requires IEEE-754 binary64 double");
+        uint64 raw_bits=0;
+        memcpy(&raw_bits,&t,sizeof(raw_bits));
+        const bool non_finite=((raw_bits&0x7ff0000000000000ULL)==0x7ff0000000000000ULL);
+
+        if(!(t>0.0)||non_finite)
         {
             abstime=now;
             return;
@@ -22,6 +31,12 @@ namespace hgl
         double whole=0.0;
         const double frac=modf(t,&whole);
         const double max_add=(sizeof(time_t)==4?2147483647.0:9000000000000000000.0)-(double)now.tv_sec-1.0;
+
+        if(max_add<=0.0)
+        {
+            abstime=now;
+            return;
+        }
 
         if(whole>max_add)
             whole=max_add;

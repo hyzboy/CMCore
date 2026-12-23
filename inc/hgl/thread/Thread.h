@@ -9,7 +9,21 @@
 
 namespace hgl
 {
-    /** @brief CN: 等待平台原生线程句柄结束；不请求停止，也不接管 Thread 对象生命周期。 EN: Wait for a native thread handle to exit; this neither requests stop nor owns the Thread object. */
+    /**
+     * @brief CN: 等待平台原生线程句柄结束并回收；不请求停止，也不接管 Thread 对象生命周期。
+     *        EN: Wait for and reclaim a native thread handle; neither requests stop nor owns the Thread object.
+     * @details CN: tp 为空直接返回 true。time_out<=0 无限等待，time_out>0 在 Linux 使用限时 join；
+     *              ETIMEDOUT 或失败时返回 false 且不消费句柄，调用方可在条件下重试；成功 join 会
+     *              消费该原生句柄一次，之后不得再次 Join/WaitThreadExit。非 Linux 平台不支持
+     *              正超时，直接返回 false 且不消费句柄。当前线程等待自身会被拒绝并返回 false。
+     *          EN: A null tp returns true immediately. Non-positive time_out waits indefinitely;
+     *              positive time_out uses timed join on Linux. ETIMEDOUT or failure returns
+     *              false without consuming the handle, so the caller may retry after satisfying
+     *              the condition; a successful join consumes the native handle once and it must
+     *              not be joined or waited again. Positive timeout is unsupported on non-Linux
+     *              platforms, returning false without consuming the handle. Waiting on the
+     *              current thread is rejected with false.
+     */
     bool WaitThreadExit(thread_ptr tp,const double &time_out);
 
     /**
@@ -99,7 +113,7 @@ namespace hgl
 
         virtual bool Start();                                                                       ///< @brief CN: 启动线程；句柄未 Join 回收前不能重复启动。 EN: Start the thread; do not restart until its handle has been joined.
 
-        virtual bool IsCurThread();                                                                 ///< @brief CN: 判断调用者是否就是该 Thread 的工作线程。 EN: Check whether the caller is this Thread's worker thread.
+        virtual bool IsCurThread();                                                                 ///< @brief CN: 判断调用者是否就是该 Thread 的工作线程；未启动或句柄已回收时返回 false。 EN: Check whether the caller is this Thread's worker; returns false when not started or the handle has been reclaimed.
 
         /** @brief CN: 请求协作式停止；工作体须检查标志或由回调解除阻塞。 EN: Request cooperative stop; the worker must check the flag or be unblocked by the callback. */
         virtual void RequestStop()
@@ -112,12 +126,28 @@ namespace hgl
          */
         virtual bool StopAndJoin(const double &time_out=0);
 
-        /** @brief CN: 只等待自然结束，不发送停止请求；超时为秒，非正数表示无限等待。 EN: Wait for natural exit without requesting stop; timeout is in seconds and non-positive means infinite.
+        /** @brief CN: 只等待自然结束，不发送停止请求；超时为秒，非正数表示无限等待；超时返回 false 且线程句柄保持未回收，可再次 Join。 EN: Wait for natural exit without requesting stop; timeout is in seconds and non-positive means infinite. A timeout returns false and leaves the thread handle unreclaimed so Join may be retried.
          */
         virtual bool Join(const double &time_out=0);
     };//class Thread
 
-    /** @brief CN: 等待线程集合中的任意一个结束；不请求停止或回收 Thread 对象。 EN: Wait for any thread in the set to exit; does not request stop or own Thread objects. */
+    /**
+     * @brief CN: 等待线程集合中的任意一个结束；不请求停止，也不 Join 或回收 Thread 句柄。
+     *        EN: Wait until any thread in the set has exited; neither requests stop nor joins/reclaims handles.
+     * @details CN: 以 IsRunning()==false 视为已结束，因此调用时已经结束或从未启动的非空线程会使等待
+     *              立即返回；空指针项会跳过，非法集合直接返回。等待期间只轮询运行标志，
+     *              不改变停止请求，也不回收线程句柄；调用方仍须在条件满足后自行 Join。
+     *              time<=0 无限等待直到至少一个线程结束，time>0 为最长等待秒数（轮询粒度约 1ms）；
+     *              函数没有返回值，超时后通过各线程的 IsRunning() 判断状态。
+     *          EN: A thread is considered exited when IsRunning() is false, so a non-null thread
+     *              that already exited or was never started makes the call return immediately;
+     *              null entries are skipped and an invalid set returns immediately. The wait
+     *              only polls running flags: it does not alter stop requests or reclaim thread
+     *              handles, so callers must still Join after the condition is met. Non-positive
+     *              time waits indefinitely for at least one thread to exit; positive time is the
+     *              maximum wait in seconds (about 1ms polling granularity). The function returns
+     *              no status; after a timeout inspect each thread's IsRunning().
+     */
     void WaitThread(Thread **,int,double time=0);
 
     /**
