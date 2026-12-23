@@ -33,13 +33,16 @@ namespace hgl::filesystem
     }
 
     /**
-    * 移动一个文件
-    * @param sourcename 源文件名
+    * 移动一个文件，目标已存在时不覆盖。
     * @param targetname 目标文件名
+    * @param sourcename 源文件名
     * @return 文件是否移动成功
     */
     bool FileMove(const OSString &targetname,const OSString &sourcename)
     {
+        if(sourcename.IsEmpty()||targetname.IsEmpty()||sourcename==targetname)
+            return(false);
+
         return(::MoveFileW(sourcename,targetname));
     }
 

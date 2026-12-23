@@ -14,7 +14,7 @@ namespace hgl
     {
         bool FileCopy(const OSString &,const OSString &);                                               ///<文件复制
         bool FileDelete(const OSString &);                                                              ///<文件删除
-        bool FileMove(const OSString &,const OSString &);                                               ///<文件移动
+        bool FileMove(const OSString &targetname,const OSString &sourcename);                           ///<移动文件；目标已存在时不覆盖并返回失败
         bool FileRename(const OSString &,const OSString &);                                             ///<文件改名
         bool FileExist(const OSString &);                                                               ///<文件确认是否存在
         bool FileComp(const OSString &,const OSString &,const size_t buf_size=HGL_SIZE_1MB);            ///<文件比较

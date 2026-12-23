@@ -4,11 +4,16 @@
 #include<hgl/io/FileOutputStream.h>
 
 #include <unistd.h>
+#include <fcntl.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <dirent.h>
 
 #include <sys/types.h>
+#include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <string.h>
 #include <errno.h>
 
@@ -72,16 +77,123 @@ namespace hgl
             return(unlink(filename.c_str())==0);
         }
 
-        /**
-        * 移动一个文件
-        * @param sourcename 源文件名
-        * @param targetname 目标文件名
-        * @return 文件是否移动成功
-        */
+        namespace
+        {
+            bool CopyFileExclusive(const OSString &targetname,const OSString &sourcename,mode_t mode)
+            {
+                const int src=open(sourcename.c_str(),O_RDONLY);
+                if(src<0)return(false);
+
+                const int dst=open(targetname.c_str(),O_WRONLY|O_CREAT|O_EXCL,mode&0777);
+
+                if(dst<0)
+                {
+                    close(src);
+                    return(false);
+                }
+
+                bool ok=true;
+                char buf[64*1024];
+
+                while(ok)
+                {
+                    ssize_t count;
+
+                    do
+                    {
+                        count=read(src,buf,sizeof(buf));
+                    }
+                    while(count<0&&errno==EINTR);
+
+                    if(count==0)break;
+                    if(count<0)
+                    {
+                        ok=false;
+                        break;
+                    }
+
+                    ssize_t written=0;
+
+                    while(written<count)
+                    {
+                        const ssize_t n=write(dst,buf+written,static_cast<size_t>(count-written));
+
+                        if(n>0)
+                        {
+                            written+=n;
+                            continue;
+                        }
+
+                        if(n<0&&errno==EINTR)continue;
+
+                        ok=false;
+                        break;
+                    }
+                }
+
+                if(close(dst)!=0)ok=false;
+                if(close(src)!=0)ok=false;
+
+                if(!ok)
+                    unlink(targetname.c_str());
+
+                return(ok);
+            }
+        }
+
         bool FileMove(const OSString &targetname,const OSString &sourcename)
         {
-            if(FileCopy(sourcename,targetname))
-                return FileDelete(sourcename);
+            if(sourcename.IsEmpty()||targetname.IsEmpty())
+                return(false);
+
+            struct stat source_st;
+
+            if(lstat(sourcename.c_str(),&source_st)!=0)
+                return(false);
+
+            struct stat target_st;
+
+            if(lstat(targetname.c_str(),&target_st)==0)
+                return(false);
+
+            if(errno!=ENOENT)
+                return(false);
+
+        #if defined(__linux__) && defined(SYS_renameat2)
+            constexpr unsigned rename_noreplace=1;
+            const long result=syscall(SYS_renameat2,AT_FDCWD,sourcename.c_str(),
+                                      AT_FDCWD,targetname.c_str(),rename_noreplace);
+
+            if(result==0)
+                return(true);
+
+            if(errno!=ENOSYS&&errno!=EINVAL&&errno!=EXDEV)
+                return(false);
+        #endif
+
+            if(S_ISREG(source_st.st_mode)||S_ISLNK(source_st.st_mode))
+            {
+                if(link(sourcename.c_str(),targetname.c_str())==0)
+                {
+                    if(unlink(sourcename.c_str())==0)
+                        return(true);
+
+                    unlink(targetname.c_str());
+                    return(false);
+                }
+
+                if(!S_ISREG(source_st.st_mode))
+                    return(false);
+
+                if(!CopyFileExclusive(targetname,sourcename,source_st.st_mode))
+                    return(false);
+
+                if(unlink(sourcename.c_str())==0)
+                    return(true);
+
+                unlink(targetname.c_str());
+                return(false);
+            }
 
             return(false);
         }
