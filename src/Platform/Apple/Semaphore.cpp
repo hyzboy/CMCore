@@ -1,5 +1,5 @@
 ﻿#include<hgl/sync/Semaphore.h>
-#include<hgl/log/LogInfo.h>
+#include<hgl/platform/PlatformLog.h>
 
 namespace hgl
 {
@@ -12,7 +12,7 @@ namespace hgl
 
         if(max_count<=0)
         {
-            LogError(OS_TEXT("dispatch_semaphore_create error,max_count must be positive."));
+            PlatformLogError(OS_TEXT("dispatch_semaphore_create error,max_count must be positive."));
             return;
         }
 
@@ -20,7 +20,7 @@ namespace hgl
 
         if(!ptr)
         {
-            LOG_ERROR(OS_TEXT("dispatch_semaphore_create error"));
+            PlatformLogError(OS_TEXT("dispatch_semaphore_create error"));
             ptr=nullptr;
         }
     }

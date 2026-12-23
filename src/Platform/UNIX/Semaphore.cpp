@@ -1,5 +1,5 @@
 ﻿#include<hgl/sync/Semaphore.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<errno.h>
 #include<pthread.h>
 #include<semaphore.h>
@@ -17,7 +17,7 @@ namespace hgl
 
         if(max_count<=0)
         {
-            GLogError(OS_TEXT("sem_init error,max_count must be positive."));
+            PlatformLogError(OS_TEXT("sem_init error,max_count must be positive."));
             return;
         }
 
@@ -25,7 +25,7 @@ namespace hgl
 
         if(sem_init(ptr,PTHREAD_PROCESS_PRIVATE,0))
         {
-            GLogError(OS_TEXT("sem_init error,max_count=")+OSString::numberOf(max_count));
+            PlatformLogError(OS_TEXT("sem_init error,max_count=")+OSString::numberOf(max_count));
             delete ptr;
             ptr=nullptr;
         }

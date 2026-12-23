@@ -42,8 +42,6 @@ ELSEIF(CMCORE_PLATFORM_ARCH_LOWER MATCHES "^(aarch64|arm64|armv.*|arm)$")
                                             UNIX/Mutex.cpp)
 
     IF(ANDROID)
-        SET(CMCORE_PLATFORM_LOG_SOURCES         Android/LogConsole.cpp)
-
         SET(CMCORE_PLATFORM_APPLICATION_SOURCES ${CMCORE_PLATFORM_APPLICATION_SOURCES}
                                                 Android/JNISupport.cpp
                                                 Android/NativeActivitySupport.cpp)
@@ -63,7 +61,6 @@ ELSEIF(CMCORE_PLATFORM_ARCH_LOWER MATCHES "^(aarch64|arm64|armv.*|arm)$")
     ELSE()
         SET(CMCORE_PLATFORM_CHARSET_SOURCES     UNIX/Charset.cpp)
         SET(CMCORE_PLATFORM_SYSTEMINFO_SOURCES  UNIX/SystemInfo.cpp)
-        SET(CMCORE_PLATFORM_LOG_SOURCES         UNIX/LogConsole.cpp)
 
         IF(APPLE)
             SET(CMCORE_PLATFORM_THREAD_SOURCES  ${CMCORE_PLATFORM_THREAD_SOURCES}
@@ -143,12 +140,9 @@ IF(WIN32)
                                             Win/EnumVolume.cpp
                                             Win/ProgramPath.cpp)
 
-    SET(CMCORE_PLATFORM_CHARSET_SOURCES     Win/CodePage.cpp)
+    SET(CMCORE_PLATFORM_CHARSET_SOURCES )
 
     SET(CMCORE_PLATFORM_SYSTEMINFO_SOURCES  Win/SystemInfo.cpp)
-
-    SET(CMCORE_PLATFORM_LOG_SOURCES         Win/LogConsole.cpp
-                                            Win/LogDialog.cpp)
 
     SET(CMCORE_PLATFORM_THREAD_SOURCES
                                             Win/CondVar.cpp
@@ -180,13 +174,21 @@ ENDIF(WIN32)
 
 SET(CMCORE_PLATFORM_WINDOW_SOURCES ${CMCORE_PLATFORM_WINDOW_SOURCES} Window.cpp )
 
+SET(CMCORE_PLATFORM_COMMON_SOURCES ${CMCORE_PLATFORM_INCLUDE_PATH}/PlatformLog.h
+                                    PlatformLog.cpp
+                                    ExternalModuleCommon.cpp
+                                    EventDispatcher.cpp
+                                    InputMapper.cpp
+                                    ThreadFunc.cpp
+                                    TimeCount.cpp)
+
+SOURCE_GROUP("Platform\\Common\\Sources"       FILES ${CMCORE_PLATFORM_COMMON_SOURCES})
 SOURCE_GROUP("Platform\\MMapFile\\Sources"      FILES ${CMCORE_PLATFORM_MMAP_SOURCES})
 SOURCE_GROUP("Platform\\InputDevice\\Sources"   FILES ${CMCORE_PLATFORM_INPUTDEVICE_SOURCES})
 SOURCE_GROUP("Platform\\Charset\\Sources"       FILES ${CMCORE_PLATFORM_CHARSET_SOURCES})
 SOURCE_GROUP("Platform\\File\\Sources"          FILES ${CMCORE_PLATFORM_FILE_SOURCES})
 SOURCE_GROUP("Platform\\SystemInfo\\Sources"    FILES ${CMCORE_PLATFORM_SYSTEMINFO_SOURCES})
 SOURCE_GROUP("Platform\\Application\\Sources"   FILES ${CMCORE_PLATFORM_APPLICATION_SOURCES})
-SOURCE_GROUP("Platform\\Log\\Sources"           FILES ${CMCORE_PLATFORM_LOG_SOURCES})
 SOURCE_GROUP("Platform\\Thread\\Sources"        FILES ${CMCORE_PLATFORM_THREAD_SOURCES})
 SOURCE_GROUP("Platform\\Process\\Sources"       FILES ${CMCORE_PLATFORM_PROCESS_SOURCES})
 SOURCE_GROUP("Platform\\Time\\Sources"          FILES ${CMCORE_PLATFORM_TIME_SOURCES})
@@ -222,13 +224,14 @@ IF(CM_PLATFORM_SOC)
 ENDIF(CM_PLATFORM_SOC)
 
 SET(CMCORE_PLATFORM_ALL_SOURCES ${CMCORE_PLATFORM_ALL_SOURCES}
+                                ${CMCORE_PLATFORM_COMMON_SOURCES}
                                 ${CMCORE_PLATFORM_FILE_SOURCES}
                                 ${CMCORE_PLATFORM_MMAP_SOURCES}
                                 ${CMCORE_PLATFORM_CHARSET_SOURCES}
                                 ${CMCORE_PLATFORM_SYSTEMINFO_SOURCES}
                                 ${CMCORE_PLATFORM_APPLICATION_SOURCES}
-                                ${CMCORE_PLATFORM_LOG_SOURCES}
                                 ${CMCORE_PLATFORM_THREAD_SOURCES}
+                                ${CMCORE_PLATFORM_TIME_SOURCES}
                                 ${CMCORE_PLATFORM_PROCESS_SOURCES}
                                 ${CMCORE_PLATFORM_MODULE_SOURCES}
                                 ${CMCORE_PLATFORM_INPUTDEVICE_SOURCES}

@@ -1,5 +1,5 @@
 ﻿#include<hgl/io/FileAccess.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<unistd.h>
 #include<stdlib.h>
 #include<fcntl.h>
@@ -35,13 +35,13 @@ namespace hgl
             if(fom==FileOpenMode::ReadWrite    )fp=hgl_open64(fn,O_RDWR    );else
             if(fom==FileOpenMode::Append       )fp=hgl_open64(fn,O_APPEND  );else
             {
-                GLogError(OSString(OS_TEXT("UNIX,FileAccess,OpenFile("))+fn+OS_TEXT(") mode error: ")+OSString::numberOf(uint(fom)));
-                RETURN_ERROR(-1);
+                PlatformLogError(OSString(OS_TEXT("UNIX,FileAccess,OpenFile("))+fn+OS_TEXT(") mode error: ")+OSString::numberOf(uint(fom)));
+                PLATFORM_RETURN_ERROR(-1);
             }
 
             if(fp==-1)
             {
-                GLogError(OSString(OS_TEXT("UNIX,FileAccess,OpenFile("))+fn+OS_TEXT(") open return error: ")+OSString::numberOf(errno));
+                PlatformLogError(OSString(OS_TEXT("UNIX,FileAccess,OpenFile("))+fn+OS_TEXT(") open return error: ")+OSString::numberOf(errno));
             }
 
             return fp;

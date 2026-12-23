@@ -1,4 +1,5 @@
-﻿#include<hgl/sync/Semaphore.h>
+﻿#include<hgl/platform/PlatformLog.h>
+#include<hgl/sync/Semaphore.h>
 #include<wchar.h>
 #pragma warning(disable:4800)            // int -> bool 性能损失警告
 
@@ -11,7 +12,7 @@ namespace hgl
     {
         if(max_count<=0)
         {
-            LogError(OS_TEXT("CreateSemaphore error,max_count must be positive."));
+            PlatformLogError(OS_TEXT("CreateSemaphore error,max_count must be positive."));
             return;
         }
 
@@ -19,7 +20,7 @@ namespace hgl
         ptr=CreateSemaphoreW(nullptr,0,max_count,nullptr);
 
         if(!ptr)
-            LogError(OS_TEXT("CreateSemaphore error,max_count=")+OSString::numberOf(max_count));
+            PlatformLogError(OS_TEXT("CreateSemaphore error,max_count=")+OSString::numberOf(max_count));
     }
 
     Semaphore::~Semaphore()

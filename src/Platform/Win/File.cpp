@@ -1,4 +1,5 @@
-﻿#include<hgl/filesystem/FileSystem.h>
+﻿#include<hgl/platform/PlatformLog.h>
+#include<hgl/filesystem/FileSystem.h>
 #include<hgl/io/FileInputStream.h>
 #include<hgl/io/FileOutputStream.h>
 
@@ -154,7 +155,7 @@ namespace hgl::filesystem
 
         const uint win_error=GetLastError();
 
-        GLogWarning(OS_TEXT("Create Directory <")+OSString(name)+OS_TEXT("> failed,errno: ")+OSString::numberOf(win_error));
+        PlatformLogWarning(OS_TEXT("Create Directory <")+OSString(name)+OS_TEXT("> failed,errno: ")+OSString::numberOf(win_error));
         return(false);
     }
 

@@ -1,10 +1,8 @@
 ﻿#include<hgl/io/FileAccess.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<io.h>
 #include<share.h>
 #include<fcntl.h>
-
-DEFINE_LOGGER_MODULE(FileAccess)
 
 namespace hgl::io
 {
@@ -19,7 +17,7 @@ namespace hgl::io
 
         GetTempFileNameW(PathBuffer,L"NEW",0,TempName);
 
-        MLogVerbose(FileAccess,OS_TEXT("创建临时文件: ")+OSString(TempName))
+        PlatformModuleLogVerbose(FileAccess,OS_TEXT("创建临时文件: ")+OSString(TempName));
 
         return Open(TempName,FileOpenMode::CreateTrunc);
     }
@@ -28,7 +26,7 @@ namespace hgl::io
     {
         if(!fn||!*fn)
         {
-            MLogError(FileAccess,OS_TEXT("文件名错误"))
+            PlatformModuleLogError(FileAccess,OS_TEXT("文件名错误"));
             return(-1);
         }
 
@@ -44,11 +42,11 @@ namespace hgl::io
         if(fom==FileOpenMode::ReadWrite    )result=_wsopen_s(&fp,fn,_O_BINARY|_O_RDWR                          ,_SH_DENYNO,S_IREAD|_S_IWRITE);else
         if(fom==FileOpenMode::Append       )result=_wsopen_s(&fp,fn,_O_BINARY|_O_APPEND                        ,_SH_DENYNO,S_IREAD|_S_IWRITE);else
         {
-            MLogError(FileAccess,OS_TEXT("不支持的文件打开模式"))
-            RETURN_ERROR(-1);
+            PlatformModuleLogError(FileAccess,OS_TEXT("不支持的文件打开模式"));
+            PLATFORM_RETURN_ERROR(-1);
         }
 
-        MLogVerbose(FileAccess,OS_TEXT("打开文件: ")+OSString(fn)+OS_TEXT(", 模式: ")+OSString::numberOf((int)fom)+OS_TEXT(", 结果: ")+(result==0?OS_TEXT("成功"):OS_TEXT("失败")))
+        PlatformModuleLogVerbose(FileAccess,OS_TEXT("打开文件: ")+OSString(fn)+OS_TEXT(", 模式: ")+OSString::numberOf((int)fom)+OS_TEXT(", 结果: ")+(result==0?OS_TEXT("成功"):OS_TEXT("失败")));
 
         return(fp);
     }
@@ -66,7 +64,7 @@ namespace hgl::io
             return _read(fp,buf,size);
         else
         {
-            MLogError(FileAccess,OS_TEXT("定位文件指针失败"))
+            PlatformModuleLogError(FileAccess,OS_TEXT("定位文件指针失败"));
             return -1;
         }
     }
@@ -79,7 +77,7 @@ namespace hgl::io
             return _write(fp,buf,size);
         else
         {
-            MLogError(FileAccess,OS_TEXT("定位文件指针失败"))
+            PlatformModuleLogError(FileAccess,OS_TEXT("定位文件指针失败"));
             return -1;
         }
     }

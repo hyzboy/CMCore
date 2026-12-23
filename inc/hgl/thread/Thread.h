@@ -5,7 +5,6 @@
 #include<hgl/type/String.h>
 #include<hgl/sync/Atomic.h>
 #include<hgl/sync/Mutex.h>
-#include<hgl/log/Log.h>
 
 namespace hgl
 {
@@ -50,8 +49,6 @@ namespace hgl
      */
     class Thread
     {
-        OBJECT_LOGGER
-
         friend void WaitThread(Thread **,int,double);
         friend THREAD_FUNC ThreadFunc(Thread *tc);
 

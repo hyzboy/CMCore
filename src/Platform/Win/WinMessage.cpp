@@ -9,7 +9,7 @@
 #include<Windowsx.h>
 
 #ifdef _DEBUG
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #endif // _DEBUG
 
 #if defined(WM_POINTERDOWN) && defined(GET_POINTERID_WPARAM) && defined(PT_POINTER)
@@ -213,7 +213,7 @@ namespace hgl
 
                 ::GetKeyNameTextW(lParam ? lParam : (key << 16),name,64);
 
-                GLogVerbose( WideString(L"Unknow Key: " )+WideString::numberOf(key)
+                PlatformLogVerbose( WideString(L"Unknow Key: " )+WideString::numberOf(key)
                             +WideString(L" ,name: "     )+WideString(name));
             }
     #endif // _DEBUG

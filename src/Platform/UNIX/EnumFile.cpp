@@ -1,5 +1,5 @@
 #include<hgl/filesystem/EnumFile.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<unistd.h>
 #include<dirent.h>
 #include<sys/types.h>
@@ -12,11 +12,11 @@ namespace hgl
     {
         int EnumFile::Enum(EnumFileConfig *config)
         {
-            if(!config)RETURN_ERROR(-1);
-            if(config->folder_name.IsEmpty())RETURN_ERROR(-4);
+            if(!config)PLATFORM_RETURN_ERROR(-1);
+            if(config->folder_name.IsEmpty())PLATFORM_RETURN_ERROR(-4);
 
             DIR *dir=opendir(config->folder_name.c_str());
-            if(!dir)RETURN_ERROR(-2);
+            if(!dir)PLATFORM_RETURN_ERROR(-2);
 
             int count=0;
             struct dirent *entry=nullptr;

@@ -2,8 +2,6 @@
 
 #include<hgl/io/event/KeyboardEvent.h>
 #include<hgl/io/event/MouseEvent.h>
-#include<hgl/log/Log.h>
-
 #include<string.h>
 
 namespace hgl

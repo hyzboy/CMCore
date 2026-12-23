@@ -1,4 +1,5 @@
-﻿#include<hgl/platform/ExternalModule.h>
+﻿#include<hgl/platform/PlatformLog.h>
+#include<hgl/platform/ExternalModule.h>
 #include<hgl/platform/Platform.h>
 
 namespace hgl
@@ -17,7 +18,7 @@ namespace hgl
             FormatMessageW( FORMAT_MESSAGE_ALLOCATE_BUFFER|FORMAT_MESSAGE_FROM_SYSTEM,nullptr,dw,
                             MAKELANGID(LANG_NEUTRAL,SUBLANG_DEFAULT),reinterpret_cast<os_char *>(&str),0,nullptr);
 
-            GLogError(OS_TEXT("LoadModule <")+OSString(filename)+OS_TEXT("> error! os info: ")+OSString::numberOf(dw)+OSString::charOf(',')+(str?OSString(str):OSString(OS_TEXT("(unknown)"))));
+            PlatformLogError(OS_TEXT("LoadModule <")+OSString(filename)+OS_TEXT("> error! os info: ")+OSString::numberOf(dw)+OSString::charOf(',')+(str?OSString(str):OSString(OS_TEXT("(unknown)"))));
 
             if(str)LocalFree(str);
 
@@ -48,7 +49,7 @@ namespace hgl
             FormatMessageW( FORMAT_MESSAGE_ALLOCATE_BUFFER|FORMAT_MESSAGE_FROM_SYSTEM,nullptr,dw,
                             MAKELANGID(LANG_NEUTRAL,SUBLANG_DEFAULT),reinterpret_cast<os_char *>(&str),0,nullptr);
 
-            LogError(OS_TEXT("LoadModule <")+OSString(name)+OS_TEXT("> error! os info: ")+OSString::numberOf(dw)+OSString::charOf(',')+(str?OSString(str):OSString()));
+            PlatformLogError(OS_TEXT("LoadModule <")+OSString(name)+OS_TEXT("> error! os info: ")+OSString::numberOf(dw)+OSString::charOf(',')+(str?OSString(str):OSString()));
 
             if(str)LocalFree(str);
 

@@ -1,5 +1,5 @@
 #include<hgl/filesystem/FileSystem.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<hgl/type/Smart.h>
 
 #include <unistd.h>
@@ -249,7 +249,7 @@ namespace hgl
             if(errno==EEXIST && IsDirectory(name))
                 return(true);
 
-            GLogWarning(OS_TEXT("Create Directory <")+OSString(name)+OS_TEXT("> failed,errno: ")+OSString::numberOf(errno));
+            PlatformLogWarning(OS_TEXT("Create Directory <")+OSString(name)+OS_TEXT("> failed,errno: ")+OSString::numberOf(errno));
             return(false);
         }
 

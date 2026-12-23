@@ -1,4 +1,5 @@
-﻿#include<hgl/platform/ExternalModule.h>
+﻿#include<hgl/platform/PlatformLog.h>
+#include<hgl/platform/ExternalModule.h>
 
 namespace hgl
 {
@@ -34,13 +35,13 @@ namespace hgl
             void *func=(void*)pi_get(fp,name);
 
             if(!func)
-                LogError("don't find "+AnsiString(name));
+                PlatformLogError("don't find "+AnsiString(name));
 
             return(func);
         }
         else
         {
-            LogError("Get func <"+AnsiString(name)+"> error: no load module!");
+            PlatformLogError("Get func <"+AnsiString(name)+"> error: no load module!");
 
             return(nullptr);
         }

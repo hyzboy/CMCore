@@ -1,7 +1,7 @@
 #include<hgl/proc/Proc.h>
 #include<hgl/filesystem/FileSystem.h>
 #include<hgl/type/Smart.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<unistd.h>
 #include<sys/wait.h>
 #include<fcntl.h>
@@ -63,7 +63,7 @@ namespace hgl
             while(result<0&&errno==EINTR);
 
             if(result<0)
-                GLogWarning(OS_TEXT("Process failed to reap child,error:")+OSString::numberOf(errno));
+                PlatformLogWarning(OS_TEXT("Process failed to reap child,error:")+OSString::numberOf(errno));
         }
     }//namespace
 
@@ -92,13 +92,13 @@ namespace hgl
 
         if(pid>=0)
         {
-            GLogError(OS_TEXT("Process::Execute failed,a child process is already running or unreaped."));
+            PlatformLogError(OS_TEXT("Process::Execute failed,a child process is already running or unreaped."));
             return(false);
         }
 
         if(filename.IsEmpty())
         {
-            GLogError(OS_TEXT("Process::Execute failed,executable filename is empty."));
+            PlatformLogError(OS_TEXT("Process::Execute failed,executable filename is empty."));
             return(false);
         }
 
@@ -119,7 +119,7 @@ namespace hgl
         if(pipe(error_pipe)!=0)
         {
             const int pipe_error=errno;
-            GLogError(OS_TEXT("Process::Execute pipe failed,error:")+OSString::numberOf(pipe_error));
+            PlatformLogError(OS_TEXT("Process::Execute pipe failed,error:")+OSString::numberOf(pipe_error));
             return(false);
         }
 
@@ -128,7 +128,7 @@ namespace hgl
             const int fcntl_error=errno;
             close(error_pipe[0]);
             close(error_pipe[1]);
-            GLogError(OS_TEXT("Process::Execute fcntl failed,error:")+OSString::numberOf(fcntl_error));
+            PlatformLogError(OS_TEXT("Process::Execute fcntl failed,error:")+OSString::numberOf(fcntl_error));
             return(false);
         }
 
@@ -139,7 +139,7 @@ namespace hgl
             const int fork_error=errno;
             close(error_pipe[0]);
             close(error_pipe[1]);
-            GLogError(OS_TEXT("Process::Execute fork failed,error:")+OSString::numberOf(fork_error));
+            PlatformLogError(OS_TEXT("Process::Execute fork failed,error:")+OSString::numberOf(fork_error));
             return(false);
         }
 
@@ -200,17 +200,17 @@ namespace hgl
         if(!read_failed&&received==sizeof(child_error))
         {
             ReapChild(child_pid);
-            GLogError(OS_TEXT("Process::Execute <")+filename+OS_TEXT("> failed,error:")+OSString::numberOf(child_error));
+            PlatformLogError(OS_TEXT("Process::Execute <")+filename+OS_TEXT("> failed,error:")+OSString::numberOf(child_error));
             return(false);
         }
 
         // CN: 启动状态无法确认时，终止并回收刚创建的子进程，避免留下无人管理的进程。
         // EN: If startup status cannot be confirmed, terminate and reap the newly created
         //     child so no unmanaged process is left behind.
-        GLogError(OS_TEXT("Process::Execute startup status pipe failed,error:")+OSString::numberOf(read_failed?read_error:EIO));
+        PlatformLogError(OS_TEXT("Process::Execute startup status pipe failed,error:")+OSString::numberOf(read_failed?read_error:EIO));
 
         if(kill(child_pid,SIGKILL)!=0&&errno!=ESRCH)
-            GLogWarning(OS_TEXT("Process::Execute failed to terminate unconfirmed child,error:")+OSString::numberOf(errno));
+            PlatformLogWarning(OS_TEXT("Process::Execute failed to terminate unconfirmed child,error:")+OSString::numberOf(errno));
 
         ReapChild(child_pid);
         return(false);
@@ -239,13 +239,13 @@ namespace hgl
             if(wait_error==ECHILD)
                 pid=-1;
 
-            GLogError(OS_TEXT("Process::Wait failed,error:")+OSString::numberOf(wait_error));
+            PlatformLogError(OS_TEXT("Process::Wait failed,error:")+OSString::numberOf(wait_error));
             return(false);
         }
 
         if(result!=pid)
         {
-            GLogError(OS_TEXT("Process::Wait returned unexpected pid."));
+            PlatformLogError(OS_TEXT("Process::Wait returned unexpected pid."));
             return(false);
         }
 
@@ -257,7 +257,7 @@ namespace hgl
             result_code=-WTERMSIG(status);
         else
         {
-            GLogError(OS_TEXT("Process::Wait received unknown child status."));
+            PlatformLogError(OS_TEXT("Process::Wait received unknown child status."));
             return(false);
         }
 
@@ -283,7 +283,7 @@ namespace hgl
 
         if(kill(pid,SIGKILL)!=0)
         {
-            GLogError(OS_TEXT("Process::Kill failed,error:")+OSString::numberOf(errno));
+            PlatformLogError(OS_TEXT("Process::Kill failed,error:")+OSString::numberOf(errno));
             return(false);
         }
 
@@ -297,7 +297,7 @@ namespace hgl
 
         if(kill(pid,SIGINT)!=0)
         {
-            GLogError(OS_TEXT("Process::RequestTerminate failed,error:")+OSString::numberOf(errno));
+            PlatformLogError(OS_TEXT("Process::RequestTerminate failed,error:")+OSString::numberOf(errno));
             return(false);
         }
 

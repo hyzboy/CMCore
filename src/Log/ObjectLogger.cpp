@@ -1,5 +1,6 @@
 ﻿#include<hgl/log/Log.h>
 #include<hgl/log/LogMessage.h>
+#include<hgl/platform/PlatformLog.h>
 #include<hgl/Charset.h>
 #include<hgl/type/StdString.h>
 #include<hgl/time/DateTime.h>
@@ -728,3 +729,64 @@ namespace hgl::logger
         return ActiveRingBufferSlot();
     }
 }//namespace hgl::logger
+
+namespace
+{
+    hgl::U8String BuildPlatformLogMessage(const char *module,const hgl::U8String &text)
+    {
+        if(!module||!*module||text.IsEmpty())
+            return(text);
+
+        return hgl::U8String(u8"[")+hgl::U8String(reinterpret_cast<const hgl::u8char *>(module))+u8"] "+text;
+    }
+
+    void EmitPlatformLog(const hgl::LogLevel level,const char *module,const std::source_location &sl,const hgl::U8String &text)
+    {
+        if(text.IsEmpty()||!hgl::logger::GlobalLogger.IsEnabled(level))
+            return;
+
+        const hgl::U8String message=BuildPlatformLogMessage(module,text);
+        hgl::logger::GlobalLogger.EmitRaw(sl,level,reinterpret_cast<const char *>(message.c_str()),static_cast<int>(message.Length()));
+    }
+
+    void PlatformLogOSSink(const hgl::LogLevel level,const char *module,const std::source_location &sl,const hgl::OSString &text)
+    {
+        EmitPlatformLog(level,module,sl,hgl::ToU8String(text));
+    }
+
+    void PlatformLogU16Sink(const hgl::LogLevel level,const char *module,const std::source_location &sl,const hgl::U16String &text)
+    {
+        EmitPlatformLog(level,module,sl,hgl::to_u8(text));
+    }
+
+    void PlatformLogU8Sink(const hgl::LogLevel level,const char *module,const std::source_location &sl,const hgl::U8String &text)
+    {
+        EmitPlatformLog(level,module,sl,text);
+    }
+
+    void PlatformLogAnsiSink(const hgl::LogLevel level,const char *module,const std::source_location &sl,const hgl::AnsiString &text)
+    {
+        const hgl::U8String utf8(reinterpret_cast<const hgl::u8char *>(text.c_str()),static_cast<int>(text.Length()));
+        EmitPlatformLog(level,module,sl,utf8);
+    }
+
+    struct PlatformLogRegistration
+    {
+        PlatformLogRegistration()
+        {
+            hgl::platform::PlatformLogSinks sinks;
+            sinks.os=PlatformLogOSSink;
+            sinks.u16=PlatformLogU16Sink;
+            sinks.u8=PlatformLogU8Sink;
+            sinks.ansi=PlatformLogAnsiSink;
+            hgl::platform::SetPlatformLogSinks(sinks);
+        }
+
+        ~PlatformLogRegistration()
+        {
+            hgl::platform::SetPlatformLogSinks(hgl::platform::PlatformLogSinks{});
+        }
+    };//struct PlatformLogRegistration
+
+    const PlatformLogRegistration platform_log_registration;
+}//namespace

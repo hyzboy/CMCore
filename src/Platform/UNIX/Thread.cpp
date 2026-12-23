@@ -1,7 +1,7 @@
 #include<hgl/thread/Thread.h>
 #include<hgl/thread/ThreadIdentity.h>
 #include<hgl/sync/CondVar.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<hgl/time/Time.h>
 #include<signal.h>
 #include<errno.h>
@@ -38,7 +38,7 @@ namespace hgl
         if(tp)
         {
             thread_lock.Unlock();
-            GLogError(OS_TEXT("Thread::Start() error,tp!=nullptr."));
+            PlatformLogError(OS_TEXT("Thread::Start() error,tp!=nullptr."));
             return(false);
         }
 
@@ -52,7 +52,7 @@ namespace hgl
             stop_requested.store(false);
             thread_running.store(false);
             thread_lock.Unlock();
-            GLogError(OS_TEXT("Create Thread (pthread_attr_init) failed,error:")+OSString::numberOf(attr_init_result));
+            PlatformLogError(OS_TEXT("Create Thread (pthread_attr_init) failed,error:")+OSString::numberOf(attr_init_result));
             return(false);
         }
 
@@ -64,7 +64,7 @@ namespace hgl
             stop_requested.store(false);
             thread_running.store(false);
             thread_lock.Unlock();
-            GLogError(OS_TEXT("Create Thread (pthread_attr_setdetachstate) failed,error:")+OSString::numberOf(detach_result));
+            PlatformLogError(OS_TEXT("Create Thread (pthread_attr_setdetachstate) failed,error:")+OSString::numberOf(detach_result));
             return(false);
         }
 
@@ -80,7 +80,7 @@ namespace hgl
             thread_lock.Unlock();
 
             pthread_attr_destroy(&attr);
-            GLogError(OS_TEXT("Create Thread (pthread_create) failed,error:")+OSString::numberOf(create_result));
+            PlatformLogError(OS_TEXT("Create Thread (pthread_create) failed,error:")+OSString::numberOf(create_result));
             return(false);
         }
 
@@ -100,7 +100,7 @@ namespace hgl
 
         if(!cur_thread)
         {
-            GLogError(OS_TEXT("Thread::IsCurThread() error,tp=nullptr."));
+            PlatformLogError(OS_TEXT("Thread::IsCurThread() error,tp=nullptr."));
             return(false);
         }
 
@@ -202,10 +202,10 @@ namespace hgl
         if(!completed)
         {
             if(join_result!=0)
-                GLogError(OS_TEXT("Thread::Join failed,error:")+OSString::numberOf(join_result));
+                PlatformLogError(OS_TEXT("Thread::Join failed,error:")+OSString::numberOf(join_result));
 #ifdef _DEBUG
             else
-                GLogInfo(U8_TEXT("pthread_timedjoin_np/pthread_join did not complete"));
+                PlatformLogInfo(U8_TEXT("pthread_timedjoin_np/pthread_join did not complete"));
 #endif//_DEBUG
         }
 
@@ -227,7 +227,7 @@ namespace hgl
 
         if(pthread_equal(pthread_self(),tp))
         {
-            GLogError(OS_TEXT("WaitThreadExit error,cannot join the current thread."));
+            PlatformLogError(OS_TEXT("WaitThreadExit error,cannot join the current thread."));
             return(false);
         }
 
@@ -245,7 +245,7 @@ namespace hgl
             if(join_result==ETIMEDOUT)
                 return(false);
 
-            GLogError(OS_TEXT("WaitThreadExit failed,error:")+OSString::numberOf(join_result));
+            PlatformLogError(OS_TEXT("WaitThreadExit failed,error:")+OSString::numberOf(join_result));
             return(false);
 #else
             // CN: 非 Linux 平台没有标准限时 join；不支持正超时且不消费线程句柄。
@@ -260,7 +260,7 @@ namespace hgl
 
         if(join_result!=0)
         {
-            GLogError(OS_TEXT("WaitThreadExit failed,error:")+OSString::numberOf(join_result));
+            PlatformLogError(OS_TEXT("WaitThreadExit failed,error:")+OSString::numberOf(join_result));
             return(false);
         }
 

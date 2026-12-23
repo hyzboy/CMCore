@@ -1,7 +1,6 @@
 ﻿#pragma once
 
 #include<hgl/type/DataType.h>
-#include<hgl/log/Log.h>
 #include<hgl/platform/FuncLoad.h>
 #include OS_EXTERNAL_H
 namespace hgl
@@ -14,8 +13,6 @@ namespace hgl
     */
     class ExternalModule                                                                            ///外部模块调用类
     {
-        OBJECT_LOGGER
-
     private:
 
         ExternalModulePointer fp;

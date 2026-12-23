@@ -163,6 +163,9 @@ SET(CMCORE_TEXT_ENCODING_FILES ${CMCORE_ROOT_INCLUDE_PATH}/hgl/Endian.h
                                Text/utf.cpp
                                Text/CodePage.cpp
                                Text/UnicodeBlocks.cpp)
+IF(WIN32)
+    LIST(APPEND CMCORE_TEXT_ENCODING_FILES Text/CodePageWin.cpp)
+ENDIF()
 SOURCE_GROUP("Text\\Encoding" FILES ${CMCORE_TEXT_ENCODING_FILES})
 
 ##==================================================================================================
@@ -250,11 +253,9 @@ SET(CMCORE_IO_EVENT_FILES ${CMCORE_IO_INCLUDE_PATH}/event/KeyboardEvent.h
                           ${CMCORE_IO_INCLUDE_PATH}/event/InputMapper.h
                           IO/Event/MouseEvent.cpp
                           IO/Event/InputConfig.cpp
-                          IO/Event/InputMapper.cpp
                           IO/Event/PointerEvent.cpp
                           IO/Event/TouchEvent.cpp
-                          IO/Event/GestureEvent.cpp
-                          IO/Event/EventDispatcher.cpp)
+                          IO/Event/GestureEvent.cpp)
 SOURCE_GROUP("IO\\Event" FILES ${CMCORE_IO_EVENT_FILES})
 
 ## IO Pipe 管道
@@ -310,7 +311,6 @@ SET(CMCORE_TIME_FILES ${CMCORE_TIME_INCLUDE_PATH}/DateTime.h
                       ${CMCORE_TIME_INCLUDE_PATH}/Timestamp.h
                       ${CMCORE_TIME_INCLUDE_PATH}/ChineseCalendar.h
                       Time/DateTime.cpp
-                      Time/TimeCount.cpp
                       Time/TimeVal.cpp
                       Time/TimeOfDay.cpp
                       Time/CalendarDate.cpp
@@ -347,8 +347,7 @@ SET(CMCORE_THREAD_FILES ${CMCORE_ROOT_INCLUDE_PATH}/hgl/thread/Thread.h
                         ${CMCORE_ROOT_INCLUDE_PATH}/hgl/thread/PolledWorker.h
                         ${CMCORE_ROOT_INCLUDE_PATH}/hgl/thread/WorkerPool.h
                         ${CMCORE_ROOT_INCLUDE_PATH}/hgl/io/AsyncLoader.h
-                        ${CMCORE_ROOT_INCLUDE_PATH}/hgl/io/AsyncFileLoader.h
-                        Other/ThreadFunc.cpp)
+                        ${CMCORE_ROOT_INCLUDE_PATH}/hgl/io/AsyncFileLoader.h)
 SOURCE_GROUP("Thread" FILES ${CMCORE_THREAD_FILES})
 
 ##==================================================================================================
@@ -366,7 +365,6 @@ SET(CMCORE_PLUGIN_FILES ${CMCORE_ROOT_INCLUDE_PATH}/hgl/plugin/ExternalPlugIn.h
                         ${CMCORE_ROOT_INCLUDE_PATH}/hgl/plugin/PlugIn.h
                         ${CMCORE_ROOT_INCLUDE_PATH}/hgl/plugin/PlugInInterface.h
                         ${CMCORE_ROOT_INCLUDE_PATH}/hgl/plugin/PlugInManager.h
-                        PlugIn/ExternalModule.cpp
                         PlugIn/ExternalPlugIn.cpp
                         PlugIn/PlugInManager.cpp)
 SOURCE_GROUP("PlugIn" FILES ${CMCORE_PLUGIN_FILES})
@@ -374,6 +372,14 @@ SOURCE_GROUP("PlugIn" FILES ${CMCORE_PLUGIN_FILES})
 ##==================================================================================================
 ## Log 日志
 ##==================================================================================================
+SET(CMCORE_LOG_PLATFORM_FILES)
+IF(WIN32)
+    LIST(APPEND CMCORE_LOG_PLATFORM_FILES Log/WinConsole.cpp Log/WinDialog.cpp)
+ELSEIF(ANDROID)
+    LIST(APPEND CMCORE_LOG_PLATFORM_FILES Log/AndroidConsole.cpp)
+ELSEIF(UNIX)
+    LIST(APPEND CMCORE_LOG_PLATFORM_FILES Log/UnixConsole.cpp)
+ENDIF()
 SET(CMCORE_LOG_FILES ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/Log.h
                      ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/Logger.h
                      ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/LogLevel.h
@@ -381,7 +387,8 @@ SET(CMCORE_LOG_FILES ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/Log.h
                      ${CMCORE_ROOT_INCLUDE_PATH}/hgl/log/RingBufferLogger.h
                      Log/LogFile.cpp
                      Log/Loginfo.cpp
-                     Log/ObjectLogger.cpp)
+                     Log/ObjectLogger.cpp
+                     ${CMCORE_LOG_PLATFORM_FILES})
 SOURCE_GROUP("Log" FILES ${CMCORE_LOG_FILES})
 
 ##==================================================================================================

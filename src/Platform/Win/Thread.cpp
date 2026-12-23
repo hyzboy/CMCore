@@ -1,4 +1,5 @@
-﻿#include<hgl/thread/Thread.h>
+﻿#include<hgl/platform/PlatformLog.h>
+#include<hgl/thread/Thread.h>
 #include<hgl/thread/ThreadIdentity.h>
 
 namespace hgl
@@ -25,7 +26,7 @@ namespace hgl
         if(tp)
         {
             thread_lock.Unlock();
-            LogWarning(OS_TEXT("Thread::Start() error, thread must be joined before restart."));
+            PlatformLogWarning(OS_TEXT("Thread::Start() error, thread must be joined before restart."));
             return(false);
         }
 
@@ -40,7 +41,7 @@ namespace hgl
         {
             thread_running.store(false);
             thread_lock.Unlock();
-            LogWarning(OS_TEXT("Create Thread failed,Windows ErrorCode: ")+OSString::numberOf((uint)GetLastError()));
+            PlatformLogWarning(OS_TEXT("Create Thread failed,Windows ErrorCode: ")+OSString::numberOf((uint)GetLastError()));
             return(false);
         }
 
@@ -113,7 +114,7 @@ namespace hgl
         }
 
         if(result==WAIT_FAILED)
-            LogError(OS_TEXT("WaitForSingleObject failed, Windows ErrorCode: ")+OSString::numberOf((uint)GetLastError()));
+            PlatformLogError(OS_TEXT("WaitForSingleObject failed, Windows ErrorCode: ")+OSString::numberOf((uint)GetLastError()));
 
         join_lock.Unlock();
         return(false);
@@ -134,7 +135,7 @@ namespace hgl
         const DWORD result=WaitForSingleObject(tp,wait_time);
 
         if(result==WAIT_FAILED)
-            GLogError(OS_TEXT("WaitForSingleObject failed, Windows ErrorCode: ")+OSString::numberOf((uint)GetLastError()));
+            PlatformLogError(OS_TEXT("WaitForSingleObject failed, Windows ErrorCode: ")+OSString::numberOf((uint)GetLastError()));
 
         return(result==WAIT_OBJECT_0);
     }

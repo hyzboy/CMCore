@@ -1,4 +1,5 @@
-﻿#include<hgl/filesystem/EnumFile.h>
+﻿#include<hgl/platform/PlatformLog.h>
+#include<hgl/filesystem/EnumFile.h>
 #include<windows.h>
 #include<sys/types.h>
 
@@ -13,10 +14,10 @@ namespace hgl
         */
         int EnumFile::Enum(EnumFileConfig *config)
         {
-            if(!config)RETURN_ERROR(-1);
+            if(!config)PLATFORM_RETURN_ERROR(-1);
 
             if(config->folder_name.IsEmpty()
-             &&config->find_name.IsEmpty())RETURN_ERROR(-4);
+             &&config->find_name.IsEmpty())PLATFORM_RETURN_ERROR(-4);
 
             OSString full_findname;
             int count=0;

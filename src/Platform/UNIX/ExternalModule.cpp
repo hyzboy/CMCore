@@ -1,7 +1,6 @@
 ﻿#include<hgl/platform/ExternalModule.h>
 #include<hgl/platform/Platform.h>
-#include<hgl/log/Log.h>
-
+#include<hgl/platform/PlatformLog.h>
 #include<dlfcn.h>
 
 namespace hgl
@@ -12,7 +11,7 @@ namespace hgl
 
         if(!fp)
         {
-            GLogError(OS_TEXT("Load Module <")+OSString(filename)+OS_TEXT("> error! os info: ")+OSString(dlerror()));
+            PlatformLogError(OS_TEXT("Load Module <")+OSString(filename)+OS_TEXT("> error! os info: ")+OSString(dlerror()));
 
             return(nullptr);
         }
@@ -33,7 +32,7 @@ namespace hgl
 
         if(!fp)
         {
-            GLogError(OS_TEXT("Load Module <")+OSString(name)+OS_TEXT("> error! os info: ")+OSString(dlerror()));
+            PlatformLogError(OS_TEXT("Load Module <")+OSString(name)+OS_TEXT("> error! os info: ")+OSString(dlerror()));
 
             return(false);
         }

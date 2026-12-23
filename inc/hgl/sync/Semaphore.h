@@ -2,7 +2,6 @@
 
 #include<hgl/platform/Platform.h>
 #include<hgl/sync/Atomic.h>
-#include<hgl/log/Log.h>
 
 namespace hgl
 {
@@ -22,8 +21,6 @@ namespace hgl
      */
     class Semaphore                                                                                 ///< @brief CN: 计数信号量。 EN: Counting semaphore.
     {
-        OBJECT_LOGGER
-
     private:
 
         semaphore_ptr ptr=nullptr;

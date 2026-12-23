@@ -1,6 +1,6 @@
 ﻿#include<hgl/filesystem/EnumVolume.h>
 #include<hgl/type/String.h>
-#include<hgl/log/Log.h>
+#include<hgl/platform/PlatformLog.h>
 #include<windows.h>
 #include<winioctl.h>
 
@@ -111,7 +111,7 @@ namespace hgl::filesystem
             }
             else
             {
-                GLogWarning(U16_TEXT("Get <")+U16String(path_name)+U16_TEXT("> info failed！Windows error code: ")+U16String::numberOf((uint)GetLastError()));
+                PlatformLogWarning(U16_TEXT("Get <")+U16String(path_name)+U16_TEXT("> info failed！Windows error code: ")+U16String::numberOf((uint)GetLastError()));
             }
 
             uint32 disk_id;
@@ -132,7 +132,7 @@ namespace hgl::filesystem
             }
             else
             {
-                GLogWarning(U16_TEXT("Get disk free space <")+U16String(path_name)+U16_TEXT("> data failed,Windows error code: ")+U16String::numberOf((uint)GetLastError()));
+                PlatformLogWarning(U16_TEXT("Get disk free space <")+U16String(path_name)+U16_TEXT("> data failed,Windows error code: ")+U16String::numberOf((uint)GetLastError()));
             }
 
             count++;
