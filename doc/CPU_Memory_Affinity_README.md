@@ -65,7 +65,7 @@
 - `SetMemoryPolicy()`: 设置内存分配策略
 - `ResetMemoryPolicy()`: 恢复默认策略
 - `GetMemoryNode()`: 查询内存所在节点
-- `MigrateMemory()`: 迁移内存到其他节点
+- `MigrateMemory(ptr, size, node, result)`: 重定位原始字节块到目标节点；成功返回新地址，失败保留原地址
 
 ## 实现细节
 
@@ -90,9 +90,17 @@
 
 **内存亲合性**:
 - 优先使用`numa_alloc_onnode()`（libnuma）
-- 回退到`mmap()`分配
-- 使用`numa_set_membind()`设置内存策略
-- 使用`numa_migrate_pages()`迁移内存
+- 没有 libnuma 时，默认节点回退到`mmap()`；指定节点的分配和迁移明确返回失败，不把本地内存冒充为目标节点内存
+- 使用`numa_set_membind()`设置内存策略，并通过`get_mempolicy()`确认生效
+- 内存迁移通过新节点分配、复制、节点验证后释放旧分配完成，不调用进程级`numa_migrate_pages()`
+
+### MigrateMemory 所有权契约
+
+- 仅适用于 `NumaAlloc` 分配的原始字节块，调用方必须拥有独占所有权且不能有指向内部的指针或别名。
+- 参数 `MemoryMigrationResult` 必填：成功时 `result.ptr` 是新地址，原始地址和所有别名立即失效，调用方必须以相同 `size` 调用 `NumaFree(result.ptr, size)` 释放。
+- 失败时 `result.ptr` 仍为原始地址，原内容保持有效；调用方继续拥有并负责释放原分配。
+- `result.node_verified` 表示后端是否实际查询并确认目标节点；Windows 的 `VirtualAllocExNuma` 由系统保证放置但当前无法独立查询，因此该字段为 `false`。Linux/libnuma 通过实际节点查询确认后才报告成功。
+- Windows 没有与该接口对应的进程级内存策略，`SetMemoryPolicy()`/`ResetMemoryPolicy()` 明确返回 `false`。
 
 ## 使用建议
 

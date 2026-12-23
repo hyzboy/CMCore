@@ -35,18 +35,14 @@ namespace hgl
 
     bool SetMemoryPolicy(int numa_node)
     {
-        if (numa_node < 0) return false;
-
-        // Windows使用SetProcessAffinityMask来间接影响内存分配策略
-        // 但没有直接的NUMA内存策略API
-        // 可以使用VirtualAllocExNuma在分配时指定节点
-        return true; // Windows上此操作总是成功，实际策略在分配时指定
+        // Windows 没有与该接口对应的进程级内存策略；不虚报成功。
+        (void)numa_node;
+        return false;
     }
 
     bool ResetMemoryPolicy()
     {
-        // Windows上没有需要重置的全局内存策略
-        return true;
+        return false;
     }
 
     int GetMemoryNode(void* ptr)
@@ -64,21 +60,39 @@ namespace hgl
         return -1;
     }
 
-    bool MigrateMemory(void* ptr, size_t size, int numa_node)
+    bool MigrateMemory(void* ptr, size_t size, int numa_node, MemoryMigrationResult *result)
     {
-        if (!ptr || size == 0 || numa_node < 0) return false;
+        if (result)
+        {
+            result->ptr = ptr;
+            result->node_verified = false;
+        }
 
-        // Windows没有直接的内存迁移API
-        // 需要重新分配内存并复制数据
+        if (!result || !ptr || size == 0 || numa_node < 0)
+            return false;
+
+        ULONG highest_node = 0;
+
+        if (!GetNumaHighestNodeNumber(&highest_node) || static_cast<ULONG>(numa_node) > highest_node)
+            return false;
+
+        ULONGLONG available = 0;
+
+        if (!GetNumaAvailableMemoryNodeEx(static_cast<USHORT>(numa_node), &available) || available == 0)
+            return false;
+
+        // VirtualAllocExNuma 的节点放置由系统调用保证；Windows 没有查询该地址
+        // 所属节点的对应接口，因此 node_verified 保持 false，不声称已独立确认。
         void* new_ptr = NumaAlloc(size, numa_node);
-        if (!new_ptr) return false;
+
+        if (!new_ptr)
+            return false;
 
         memcpy(new_ptr, ptr, size);
 
-        // 注意：这会改变指针地址，调用者需要更新指针
-        // 此实现仅复制数据，不自动更新引用
+        // 所有成功条件都满足后才释放旧分配；失败路径不改动原分配。
         NumaFree(ptr, size);
-
+        result->ptr = new_ptr;
         return true;
     }
 }//namespace hgl

@@ -126,11 +126,29 @@ namespace hgl
     int GetMemoryNode(void* ptr);
 
     /**
-     * 将内存页面迁移到指定的NUMA节点
-     * @param ptr 内存地址
-     * @param size 内存大小(字节)
-     * @param numa_node 目标NUMA节点ID
-     * @return 是否迁移成功
+     * 一次内存迁移调用的结果。
+     * 成功时 ptr 为新分配地址；失败时 ptr 保持为原始地址，调用方仍拥有并使用原分配。
      */
-    bool MigrateMemory(void* ptr, size_t size, int numa_node);
+    struct MemoryMigrationResult
+    {
+        void *ptr;
+        bool node_verified;     ///< 后端是否实际查询并确认了目标节点；无法查询时为 false
+    };
+
+    /**
+     * 将 NumaAlloc 分配的原始字节块重定位到指定 NUMA 节点。
+     *
+     * 只适用于调用方独占所有权、没有内部指针或外部指针指向其内部的字节块；
+     * 含指针、自引用或需要构造/析构对象的非平凡类型不能直接迁移。
+     * 成功时旧地址及所有别名立即失效，调用方必须使用 result->ptr，并以相同的
+     * size 调用 NumaFree(result->ptr, size) 释放。失败时原始分配及内容保持不变，
+     * result->ptr 仍等于传入的 ptr。
+     *
+     * @param ptr 由 NumaAlloc 分配的地址
+     * @param size 原始分配大小（字节）
+     * @param numa_node 目标 NUMA 节点 ID，必须 >= 0
+     * @param result 必填，返回迁移后的有效地址和节点验证状态
+     * @return 是否完成重定位；不支持目标节点或平台无法保证放置时返回 false
+     */
+    bool MigrateMemory(void* ptr, size_t size, int numa_node, MemoryMigrationResult *result);
 }//namespace hgl
